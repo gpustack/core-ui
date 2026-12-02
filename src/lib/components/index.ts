@@ -162,8 +162,11 @@ export { default as TableProvider } from './table/table-provider';
 export { default as TableRowProvider } from './table/table-row-provider';
 export type {
   ChildGridOptions,
+  ColumnSettingsGroup,
   ColumnProps as TableColumnProps,
+  TableColumnSettingsConfig,
   TableOrder,
+  TablePreferences,
   TableProps,
   TableScroll
 } from './table/types';

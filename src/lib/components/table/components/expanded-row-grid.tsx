@@ -45,6 +45,12 @@ export interface ExpandedRowGridProps extends Pick<
   ChildGridOptions,
   'gridTemplate' | 'prefixWidth'
 > {
+  /**
+   * When true, uses `gridTemplate` directly instead of inheriting the parent
+   * table's `--seal-table-grid-template` CSS variable (useful as a single-row
+   * fallback when parent columns are hidden below the child's minimum tracks).
+   */
+  independentGrid?: boolean;
   style?: React.CSSProperties;
   className?: string;
   children: React.ReactNode;
@@ -70,6 +76,7 @@ interface ExpandedRowGridComponent extends React.FC<ExpandedRowGridProps> {
 const ExpandedRowGrid = (({
   gridTemplate,
   prefixWidth = 0,
+  independentGrid = false,
   style,
   className,
   children
@@ -81,15 +88,25 @@ const ExpandedRowGrid = (({
         className={className}
         style={{
           width: '100%',
+          height: '100%',
           display: 'grid',
-          gridTemplateColumns: `${prefixWidth}px ${gridTemplate}`,
+          gridTemplateColumns: gridTemplate
+            ? independentGrid
+              ? `${prefixWidth}px ${gridTemplate}`
+              : `${prefixWidth}px var(--seal-table-grid-template, ${gridTemplate})`
+            : `${prefixWidth}px`,
           gridAutoFlow: 'row',
           alignItems: 'center',
           ...style
         }}
       >
-        {/* prefix gutter (expand / select) */}
-        <span style={{ gridColumn: 'span 1' }} />
+        {/* prefix gutter (expand / select / row number) */}
+        <span
+          className={
+            prefixWidth > 0 ? 'seal-table-expanded-prefix-spacer' : undefined
+          }
+          style={{ gridColumn: 'span 1' }}
+        />
         {children}
       </div>
     </RowChildren>

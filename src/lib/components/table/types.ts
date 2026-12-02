@@ -50,14 +50,47 @@ export interface ColumnProps {
       };
   valueType?: 'text' | 'number' | 'date' | 'datetime' | 'time';
   sortOrder?: 'ascend' | 'descend' | null;
+  /** Conditionally exclude this column from rendering and Column Settings (mirrors antd Table `hidden`). */
+  hidden?: boolean;
+  /** Whether this column can be resized by dragging its header border. Defaults to true. */
+  resizable?: boolean;
+  /** Whether this column can be hidden in Column Settings. Defaults to true. */
+  hideable?: boolean;
+  /** Whether this column is hidden by default until enabled in Column Settings. Defaults to false. */
+  defaultHidden?: boolean;
+  /**
+   * Optional label shown inside Column Settings instead of `title`.
+   * Useful when `title` is abbreviated or contains complex JSX (icons/tooltips/subtitles).
+   */
+  settingTitle?: React.ReactNode;
   [key: string]: any;
+}
+
+export interface ColumnSettingsGroup {
+  title: React.ReactNode;
+  columnKeys: string[];
+}
+
+export interface TableColumnSettingsConfig {
+  enabled?: boolean;
+  width?: number;
+  maxHeight?: number;
+  groups?: ColumnSettingsGroup[];
+}
+
+export interface TablePreferences {
+  version: 1;
+  hiddenColumns: string[];
+  shownDefaultHiddenColumns: string[];
+  columnWidths: Record<string, number>;
 }
 
 /**
  * The options object passed to `renderChildren`. Besides the parent record and
  * expanded flag, it carries the parent row's layout (`gridTemplate` /
- * `prefixWidth` / `columns`) so a child row can reuse the parent column grid
- * and align its cells without magic paddings. See `ExpandedRowGrid`.
+ * `prefixWidth` / `columns` / `visibleColumnKeys`) so a child row can reuse
+ * the parent column grid and align its cells without magic paddings. See
+ * `ExpandedRowGrid`.
  */
 export interface ChildGridOptions {
   parent?: any;
@@ -65,6 +98,7 @@ export interface ChildGridOptions {
   gridTemplate?: string;
   prefixWidth?: number;
   columns?: ColumnProps[];
+  visibleColumnKeys?: Set<string>;
 }
 
 export interface TableHeaderProps {
@@ -82,6 +116,14 @@ export interface TableHeaderProps {
   lastCell?: boolean;
   align?: 'left' | 'center' | 'right';
   width?: number | string;
+  resizable?: boolean;
+  resizing?: boolean;
+  hasColumnSettings?: boolean;
+  onResizeStart?: (
+    dataIndex: string,
+    event: React.PointerEvent<HTMLDivElement>
+  ) => void;
+  onResizeReset?: (dataIndex: string) => void;
   sortedDataIndexList?: Array<{
     columnKey: string;
     field: string;
@@ -164,6 +206,18 @@ export interface TableProps {
   loadChildrenAPI?: (record: any) => string;
   contentRendered?: () => void;
   rowKey: string;
+  /**
+   * Stable table identifier used to persist column preferences in localStore
+   * (typically matches the page's PaginationKey). When omitted, preferences are
+   * not persisted and resizable / columnSettings / showRowNumber default to off.
+   */
+  tableName?: string;
+  /** Enable header drag-to-resize for columns. Defaults to `Boolean(tableName)`. */
+  resizable?: boolean;
+  /** Enable the sticky top-right column settings popover. Defaults to `Boolean(tableName)`. */
+  columnSettings?: boolean | TableColumnSettingsConfig;
+  /** Enable the leading row number (`No.`) column. Defaults to `Boolean(tableName)`. */
+  showRowNumber?: boolean;
 }
 
 export interface RowContextProps {

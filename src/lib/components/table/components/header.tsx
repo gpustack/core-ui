@@ -9,6 +9,14 @@ interface HeaderProps {
   sorterList: TableOrder | Array<TableOrder>;
   showSorterTooltip?: boolean;
   onSort?: OnSortFn;
+  resizable?: boolean;
+  resizingColumn?: string | null;
+  hasColumnSettings?: boolean;
+  onResizeStart?: (
+    dataIndex: string,
+    event: React.PointerEvent<HTMLDivElement>
+  ) => void;
+  onResizeReset?: (dataIndex: string) => void;
 }
 
 const Header: React.FC<HeaderProps> = (props) => {
@@ -17,11 +25,23 @@ const Header: React.FC<HeaderProps> = (props) => {
     sortDirections,
     sorterList,
     showSorterTooltip,
-    gridTemplate
+    gridTemplate,
+    resizable,
+    resizingColumn,
+    hasColumnSettings,
+    onResizeStart,
+    onResizeReset
   } = props;
 
   return (
-    <div className="row" style={{ gridTemplateColumns: gridTemplate }}>
+    <div
+      className="row"
+      style={{
+        gridTemplateColumns: gridTemplate
+          ? `var(--seal-table-grid-template, ${gridTemplate})`
+          : undefined
+      }}
+    >
       {props.columns?.map((columnProps, i) => {
         const {
           title,
@@ -31,8 +51,10 @@ const Header: React.FC<HeaderProps> = (props) => {
           headerStyle,
           sortOrder,
           sorter,
-          defaultSortOrder
+          defaultSortOrder,
+          resizable: colResizable
         } = columnProps as ColumnProps;
+        const canResize = Boolean(resizable && colResizable !== false);
         return (
           <TableHeader
             key={dataIndex || i}
@@ -50,6 +72,11 @@ const Header: React.FC<HeaderProps> = (props) => {
             firstCell={i === 0}
             align={align}
             lastCell={i === props.columns.length - 1}
+            resizable={canResize}
+            resizing={resizingColumn === dataIndex}
+            hasColumnSettings={hasColumnSettings}
+            onResizeStart={onResizeStart}
+            onResizeReset={onResizeReset}
           ></TableHeader>
         );
       })}

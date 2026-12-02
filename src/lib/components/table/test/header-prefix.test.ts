@@ -100,4 +100,16 @@ describe('HeaderPrefix', () => {
   it('renders nothing before the columns are known', () => {
     expect(render({ ...selectionProps, hasColumns: false })).toBeNull();
   });
+
+  it('renders the row number header when showRowNumber is enabled', () => {
+    const el = render({
+      hasColumns: true,
+      showRowNumber: true,
+      rowNumberWidth: 56,
+      prefixWidth: 56
+    });
+    expect(el).not.toBeNull();
+    expect(el!.props.className).toContain('header-row-prefix-only-row-number');
+    expect(findCheckbox(el)).toBeNull();
+  });
 });

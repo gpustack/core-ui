@@ -1,22 +1,32 @@
 import { Pagination, Spin, theme, type PaginationProps } from 'antd';
 import classNames from 'classnames';
 import _ from 'lodash';
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Header from './components/header';
 import HeaderPrefix from './components/header-prefix';
 import RowChildren from './components/row-children';
 import TableBody from './components/table-body';
+import TableColumnSettings from './components/table-column-settings';
 import { buildGridTemplate } from './grid-template';
+import useColumnResize from './hooks/use-column-resize';
+import useTablePreferences from './hooks/use-table-preferences';
+import { computeRowNumber } from './preferences';
 import { resolveScroll } from './scroll';
 import './styles/index.less';
-import { type ColumnProps, type TableProps } from './types';
+import {
+  type ColumnProps,
+  type TableColumnSettingsConfig,
+  type TableProps
+} from './types';
 import useSorter from './use-sorter';
 
 // Fixed control widths reserved inside the row prefix gutter. Kept as
 // constants so the header prefix, row prefix and any expanded child row all
 // derive the SAME gutter width and therefore align by construction.
 const PREFIX_EXPAND_WIDTH = 35; // expand toggle button (30) + margin (5)
-const PREFIX_SELECT_WIDTH = 24; // selection checkbox
+const PREFIX_SELECT_WIDTH = 24; // selection checkbox slot
+const PREFIX_ROW_NUMBER_WIDTH = 56;
+const PREFIX_ROW_NUMBER_WIDE_WIDTH = 68;
 
 const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
   props
@@ -45,69 +55,135 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
     scroll,
     renderChildren,
     loadChildren,
-    loadChildrenAPI
+    loadChildrenAPI,
+    tableName,
+    resizable,
+    columnSettings,
+    showRowNumber
   } = props;
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [isScrolledX, setIsScrolledX] = useState(false);
   const { handleOnTableSort, sorterList } = useSorter({
     onTableSort,
     columns
   });
   const { token } = theme.useToken();
+
   const parsedColumns = useMemo(() => {
-    if (columns) return columns;
+    const raw = columns
+      ? columns
+      : React.Children.toArray(children)
+          .filter(React.isValidElement)
+          .map((child) => {
+            const column = child as React.ReactElement<ColumnProps>;
+            const { title, dataIndex, key, render, ...restProps } =
+              column.props;
 
-    return React.Children.toArray(children)
-      .filter(React.isValidElement)
-      .map((child) => {
-        const column = child as React.ReactElement<ColumnProps>;
-        const { title, dataIndex, key, render, ...restProps } = column.props;
-
-        return {
-          title,
-          dataIndex,
-          key: key || dataIndex,
-          render,
-          ...restProps
-        };
-      });
+            return {
+              title,
+              dataIndex,
+              key: key || dataIndex,
+              render,
+              ...restProps
+            };
+          });
+    return raw.filter((col) => !col.hidden);
   }, [columns, children]);
+
+  const defaultEnhanced = Boolean(tableName);
+  const resizableEnabled = resizable ?? defaultEnhanced;
+  const showRowNumberEnabled = showRowNumber ?? defaultEnhanced;
+  const columnSettingsConfig: TableColumnSettingsConfig | undefined =
+    typeof columnSettings === 'object' ? columnSettings : undefined;
+  const columnSettingsEnabled =
+    typeof columnSettings === 'boolean'
+      ? columnSettings
+      : (columnSettingsConfig?.enabled ?? defaultEnhanced);
+
+  const {
+    prefs,
+    visibleColumns,
+    visibleColumnKeys,
+    rowNumberVisible,
+    columnWidths,
+    handleToggleColumn,
+    handleShowAll,
+    handleReset,
+    handleCommitColumnWidths,
+    handleResetColumnWidth
+  } = useTablePreferences({
+    tableName,
+    columns: parsedColumns,
+    showRowNumberEnabled,
+    columnSettingsEnabled,
+    resizableEnabled
+  });
 
   // An empty body resolves its layout differently: with no cells to keep
   // readable and none for the header to align against, the columns' `minWidth`
-  // floors and `maxWidth` caps are both dropped and the x axis is turned off, so
-  // a table whose floors outgrow a narrow viewport does not put a horizontal
-  // scrollbar under an empty placeholder. Both halves have to move together —
-  // dropping the scroll width alone would leave the header's own track floors
-  // overflowing the container, which scrolls just the same. See
-  // `buildGridTemplate` / `resolveScroll`.
+  // floors, `maxWidth` caps, and resized px widths are dropped and the x axis
+  // is turned off. See `buildGridTemplate` / `resolveScroll`.
   const hasRows = !!props.dataSource?.length;
 
-  // Shared column template for header and body so their columns always align.
-  const gridTemplate = useMemo(
-    () => buildGridTemplate(parsedColumns, { hasRows }),
-    [parsedColumns, hasRows]
-  );
+  const maxRowNumber = rowNumberVisible
+    ? computeRowNumber(
+        Math.max((props.dataSource?.length ?? 1) - 1, 0),
+        pagination
+      )
+    : 0;
+  const rowNumberWidth =
+    maxRowNumber >= 1000
+      ? PREFIX_ROW_NUMBER_WIDE_WIDTH
+      : PREFIX_ROW_NUMBER_WIDTH;
 
-  // Fixed width of the left prefix gutter (expand toggle + selection
-  // checkbox). Shared by header prefix, every row prefix and the expanded
-  // child rows so their column tracks all start at the same x offset.
+  // Fixed width of the left prefix gutter (expand toggle + selection checkbox
+  // + optional row number column). Shared by header prefix, every row prefix
+  // and expanded child rows so their business column tracks align by construction.
   const prefixWidth = (() => {
     const hasExpand = !!expandable;
     const hasSelect = !!rowSelection?.enableSelection;
-    if (!hasExpand && !hasSelect) return 0;
+    const hasControls = hasExpand || hasSelect;
+    if (!hasControls && !rowNumberVisible) return 0;
     const paddingInline = token.Table?.cellPaddingInline ?? 16;
     return (
-      paddingInline +
+      (hasControls ? paddingInline : 0) +
       (hasExpand ? PREFIX_EXPAND_WIDTH : 0) +
-      (hasSelect ? PREFIX_SELECT_WIDTH : 0)
+      (hasSelect ? PREFIX_SELECT_WIDTH : 0) +
+      (rowNumberVisible ? rowNumberWidth : 0)
     );
   })();
+
+  // Shared column template for header, body, and expanded child rows.
+  const gridTemplate = useMemo(
+    () =>
+      buildGridTemplate(visibleColumns, {
+        hasRows,
+        columnWidths
+      }),
+    [visibleColumns, hasRows, columnWidths]
+  );
+
+  const { resizingColumn, previewRef, handleResizeStart } = useColumnResize({
+    containerRef,
+    columns: visibleColumns,
+    columnWidths,
+    prefixWidth,
+    hasRows,
+    scroll,
+    resizable: resizableEnabled,
+    onCommitWidths: handleCommitColumnWidths
+  });
 
   // Scroll flags + sizes for `.seal-table-container`, which is the ONE scroll
   // viewport wrapping both the header row and the body rows.
   const scrollState = resolveScroll(scroll, {
-    columns: parsedColumns,
+    columns: visibleColumns,
     prefixWidth,
-    hasRows
+    hasRows,
+    columnWidths,
+    resizable: resizableEnabled,
+    isResizing: Boolean(resizingColumn)
   });
 
   const expandAll = (() => {
@@ -203,6 +279,25 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
     '--ant-table-header-icon-hover-color': token.colorTextSecondary
   } as React.CSSProperties;
 
+  const activePreview = resizingColumn ? previewRef.current : null;
+  const containerStyle = (() => {
+    const base: Record<string, any> = {
+      ...(scrollState.style || {})
+    };
+    if (activePreview?.scrollX) {
+      base['--seal-table-scroll-x'] = activePreview.scrollX;
+    }
+    const effectiveGridTemplate = activePreview?.gridTemplate || gridTemplate;
+    if (effectiveGridTemplate) {
+      base['--seal-table-grid-template'] = effectiveGridTemplate;
+    }
+    return Object.keys(base).length > 0
+      ? (base as React.CSSProperties)
+      : undefined;
+  })();
+
+  const showSettingsAnchor = columnSettingsEnabled && parsedColumns.length > 0;
+
   const headerAndBody = (
     <>
       <div className="header-row-wrapper">
@@ -215,26 +310,50 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
           expandAll={expandAll}
           expandable={expandable}
           enableSelection={rowSelection?.enableSelection}
+          showRowNumber={rowNumberVisible}
+          rowNumberWidth={rowNumberWidth}
           disabled={!props.dataSource?.length}
-          hasColumns={parsedColumns.length > 0}
+          hasColumns={visibleColumns.length > 0}
         ></HeaderPrefix>
         <Header
           onSort={handleOnTableSort}
-          columns={parsedColumns}
+          columns={visibleColumns}
           gridTemplate={gridTemplate}
           sortDirections={sortDirections}
           sorterList={sorterList}
           showSorterTooltip={showSorterTooltip}
+          resizable={resizableEnabled}
+          resizingColumn={resizingColumn}
+          hasColumnSettings={showSettingsAnchor}
+          onResizeStart={handleResizeStart}
+          onResizeReset={handleResetColumnWidth}
         ></Header>
+        {showSettingsAnchor && (
+          <div className="header-row-settings-anchor">
+            <TableColumnSettings
+              columns={parsedColumns}
+              prefs={prefs}
+              showRowNumberEnabled={showRowNumberEnabled}
+              config={columnSettingsConfig}
+              onToggleColumn={handleToggleColumn}
+              onShowAll={handleShowAll}
+              onReset={handleReset}
+            />
+          </div>
+        )}
       </div>
       <Spin spinning={loading} size="middle">
         <TableBody
           empty={empty}
           emptyMinHeight={emptyMinHeight}
           dataSource={props.dataSource}
-          columns={parsedColumns}
+          columns={visibleColumns}
+          visibleColumnKeys={visibleColumnKeys}
           gridTemplate={gridTemplate}
           prefixWidth={prefixWidth}
+          showRowNumber={rowNumberVisible}
+          rowNumberWidth={rowNumberWidth}
+          pagination={pagination}
           rowSelection={rowSelection}
           expandable={expandable}
           rowKey={rowKey}
@@ -252,23 +371,27 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
     </>
   );
 
+  const handleContainerScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const nextScrolled = event.currentTarget.scrollLeft > 0;
+    if (nextScrolled !== isScrolledX) {
+      setIsScrolledX(nextScrolled);
+    }
+  };
+
   return (
     <div style={wrapperStyle}>
       <div
+        ref={containerRef}
         className={classNames('seal-table-container', {
           'seal-table-scroll-x': scrollState.hasX,
-          'seal-table-scroll-y': scrollState.hasY
+          'seal-table-scrolled-x': scrollState.hasX && isScrolledX,
+          'seal-table-scroll-y': scrollState.hasY,
+          'seal-table-resizing': Boolean(resizingColumn)
         })}
-        style={scrollState.style}
+        style={containerStyle}
+        onScroll={scrollState.hasX ? handleContainerScroll : undefined}
       >
-        {scrollState.hasX ? (
-          // With `scroll.x` the header row and the body rows must be stretched
-          // by ONE element that resolves the width once. `scroll.x` may be a
-          // keyword (`'max-content'`) and the two resolve it to wildly
-          // different lengths on their own — the header only holds short titles
-          // while the body holds full cell content — which would give them
-          // different track sizes and misalign every column. Rendered only when
-          // x-scrolling is on, so the plain table keeps its original DOM.
+        {scrollState.hasX || resizableEnabled ? (
           <div className="seal-table-scroll-content">{headerAndBody}</div>
         ) : (
           headerAndBody

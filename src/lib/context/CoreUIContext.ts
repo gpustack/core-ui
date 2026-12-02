@@ -121,8 +121,10 @@ export interface CoreUIContextProps {
   services: Services;
   hooks: CoreHooks;
   localStore?: {
-    readColumnSettings: (key: string) => string[] | null;
-    readState: (key: string) => void;
+    readColumnSettings: (
+      key: string
+    ) => Promise<string[] | null> | string[] | null;
+    readState: (key: string) => Promise<any> | any;
     writeColumnSettings: (key: string, value: any) => void;
     writeState: (key: string, value: any) => void;
   };

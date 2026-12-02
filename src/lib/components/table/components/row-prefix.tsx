@@ -19,6 +19,9 @@ const ButtonWrapper = styled.div`
 interface RowPrefixProps {
   expandable?: boolean | React.ReactNode;
   enableSelection?: boolean;
+  showRowNumber?: boolean;
+  rowNumber?: number;
+  rowNumberWidth?: number;
   expanded?: boolean;
   checked?: boolean;
   disableExpand?: boolean;
@@ -31,6 +34,9 @@ const RowPrefix: React.FC<RowPrefixProps> = (props) => {
   const {
     expandable,
     enableSelection,
+    showRowNumber,
+    rowNumber,
+    rowNumberWidth,
     expanded,
     checked,
     disableExpand,
@@ -47,15 +53,26 @@ const RowPrefix: React.FC<RowPrefixProps> = (props) => {
     return expanded;
   }, [expanded]);
 
+  const hasControls = Boolean(expandable || enableSelection);
+  if (!hasControls && !showRowNumber) {
+    return null;
+  }
+
   // Fixed gutter shared with the header prefix and expanded child rows.
   const wrapperStyle: React.CSSProperties = {
     width: prefixWidth,
-    boxSizing: 'border-box'
+    boxSizing: 'border-box',
+    flex: '0 0 auto'
   };
 
-  if (expandable && enableSelection) {
-    return (
-      <div className="row-prefix-wrapper" style={wrapperStyle}>
+  return (
+    <div
+      className={classNames('row-prefix-wrapper', {
+        'row-prefix-only-row-number': !hasControls && showRowNumber
+      })}
+      style={wrapperStyle}
+    >
+      {expandable && (
         <ButtonWrapper
           className={classNames({ 'disable-expand': disableExpand })}
         >
@@ -64,6 +81,7 @@ const RowPrefix: React.FC<RowPrefixProps> = (props) => {
               type="text"
               size="small"
               onClick={handleRowExpand}
+              disabled={!enableSelection && disableExpand}
               aria-label={expandLabel}
             >
               <IconFont
@@ -76,45 +94,22 @@ const RowPrefix: React.FC<RowPrefixProps> = (props) => {
             expandable
           )}
         </ButtonWrapper>
-        <Checkbox onChange={handleSelectChange} checked={checked}></Checkbox>
-      </div>
-    );
-  }
-  if (expandable) {
-    return (
-      <div className="row-prefix-wrapper" style={wrapperStyle}>
-        <ButtonWrapper
-          className={classNames({ 'disable-expand': disableExpand })}
+      )}
+      {enableSelection && (
+        <span className="seal-table-prefix-checkbox">
+          <Checkbox onChange={handleSelectChange} checked={checked}></Checkbox>
+        </span>
+      )}
+      {showRowNumber && (
+        <div
+          className="seal-table-row-number-cell"
+          style={{ width: rowNumberWidth }}
         >
-          {_.isBoolean(expandable) ? (
-            <Button
-              type="text"
-              size="small"
-              onClick={handleRowExpand}
-              disabled={disableExpand}
-              aria-label={expandLabel}
-            >
-              <IconFont
-                type="icon-down"
-                rotate={isExpanded ? 0 : -90}
-                style={{ fontSize: '12px' }}
-              ></IconFont>
-            </Button>
-          ) : (
-            expandable
-          )}
-        </ButtonWrapper>
-      </div>
-    );
-  }
-  if (enableSelection) {
-    return (
-      <div className="row-prefix-wrapper" style={wrapperStyle}>
-        {<Checkbox onChange={handleSelectChange} checked={checked}></Checkbox>}
-      </div>
-    );
-  }
-  return null;
+          {rowNumber}
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default RowPrefix;

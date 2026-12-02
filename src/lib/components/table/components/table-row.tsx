@@ -15,6 +15,10 @@ const TableRow: React.FC<
     Omit<TableProps, 'dataSource' | 'loading' | 'children' | 'empty'> & {
       gridTemplate?: string;
       prefixWidth?: number;
+      showRowNumber?: boolean;
+      rowNumber?: number;
+      rowNumberWidth?: number;
+      visibleColumnKeys?: Set<string>;
     }
 > = (props) => {
   const {
@@ -26,8 +30,12 @@ const TableRow: React.FC<
     rowKey,
     childParentKey,
     columns,
+    visibleColumnKeys,
     gridTemplate,
     prefixWidth,
+    showRowNumber,
+    rowNumber,
+    rowNumberWidth,
     pollingChildren,
     watchChildren,
     onCell,
@@ -85,7 +93,8 @@ const TableRow: React.FC<
       // align its cells to the parent columns without magic paddings.
       gridTemplate,
       prefixWidth,
-      columns
+      columns,
+      visibleColumnKeys
     });
   };
 
@@ -206,6 +215,9 @@ const TableRow: React.FC<
           <RowPrefix
             expandable={expandable}
             enableSelection={rowSelection?.enableSelection}
+            showRowNumber={showRowNumber}
+            rowNumber={rowNumber}
+            rowNumberWidth={rowNumberWidth}
             expanded={expanded}
             checked={checked}
             prefixWidth={prefixWidth}
@@ -215,7 +227,11 @@ const TableRow: React.FC<
           ></RowPrefix>
           <div
             className="seal-table-row"
-            style={{ gridTemplateColumns: gridTemplate }}
+            style={{
+              gridTemplateColumns: gridTemplate
+                ? `var(--seal-table-grid-template, ${gridTemplate})`
+                : undefined
+            }}
           >
             {columns?.map(({ key, ...restProps }) => {
               return (

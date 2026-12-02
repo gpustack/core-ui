@@ -27,6 +27,42 @@
     display: none;
   }
 
+  &-has-settings {
+    padding-inline-end: calc(var(--ant-table-cell-padding-inline) + 28px);
+  }
+
+  .seal-table-resize-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    inset-inline-end: -4px;
+    width: 8px;
+    z-index: 3;
+    cursor: col-resize;
+    touch-action: none;
+
+    &::after {
+      position: absolute;
+      top: 50%;
+      inset-inline-start: 50%;
+      width: 2px;
+      height: 1.6em;
+      background-color: transparent;
+      border-radius: 1px;
+      transform: translate(-50%, -50%);
+      transition:
+        background-color 0.15s ease,
+        height 0.15s ease;
+      content: '';
+    }
+
+    &:hover::after,
+    &-active::after {
+      height: 70%;
+      background-color: var(--ant-color-primary);
+    }
+  }
+
   &-cell {
     font-weight: 500;
   }
