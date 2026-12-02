@@ -38,4 +38,20 @@ describe('buildGridTemplate', () => {
     expect(buildGridTemplate()).toBe('');
     expect(buildGridTemplate([], { hasRows: false })).toBe('');
   });
+
+  it('applies user-resized column widths for both populated and empty tables', () => {
+    expect(
+      buildGridTemplate(columns, {
+        hasRows: true,
+        columnWidths: { type: 260, note: 320.4 }
+      })
+    ).toBe('200px 260px 320px minmax(80px, 120px)');
+
+    expect(
+      buildGridTemplate(columns, {
+        hasRows: false,
+        columnWidths: { type: 260, note: 320 }
+      })
+    ).toBe('200px 260px 320px minmax(0, 1fr)');
+  });
 });

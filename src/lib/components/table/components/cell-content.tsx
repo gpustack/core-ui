@@ -4,6 +4,7 @@ import _ from 'lodash';
 import React, { useContext } from 'react';
 import styled from 'styled-components';
 import { useIntl } from '../../../../lib/hooks/useIntl';
+import AutoTooltip from '../../auto-tooltip';
 import RowContext from '../row-context';
 import { type CellContentProps } from '../types';
 
@@ -119,6 +120,13 @@ const Content: React.FC<ContentProps> = (props) => {
 
   if (render) {
     return render(current, row);
+  }
+  if (typeof current === 'string' || typeof current === 'number') {
+    return (
+      <AutoTooltip ghost minWidth={20}>
+        <span>{current}</span>
+      </AutoTooltip>
+    );
   }
   return current;
 };

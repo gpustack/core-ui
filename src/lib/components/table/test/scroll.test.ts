@@ -94,4 +94,66 @@ describe('resolveScroll', () => {
       }
     });
   });
+
+  it('enables horizontal scroll automatically for resizable tables and respects resized column widths', () => {
+    expect(
+      resolveScroll(undefined, {
+        columns,
+        prefixWidth: 40,
+        hasRows: true,
+        resizable: true
+      })
+    ).toEqual({
+      hasX: true,
+      hasY: false,
+      style: { '--seal-table-scroll-x': '400px' }
+    });
+
+    // With custom resized width, elastic neighbors keep an 80px floor.
+    expect(
+      resolveScroll(undefined, {
+        columns,
+        prefixWidth: 40,
+        hasRows: true,
+        resizable: true,
+        columnWidths: { name: 500 }
+      }).style
+    ).toEqual({
+      '--seal-table-scroll-x': '780px'
+    });
+
+    // Keeps x off when empty without custom widths, and enables it once resized.
+    expect(
+      resolveScroll(undefined, {
+        columns,
+        prefixWidth: 40,
+        hasRows: false,
+        resizable: true
+      })
+    ).toEqual({ hasX: false, hasY: false });
+
+    expect(
+      resolveScroll(undefined, {
+        columns,
+        prefixWidth: 40,
+        hasRows: false,
+        resizable: true,
+        isResizing: true
+      }).hasX
+    ).toBe(true);
+
+    expect(
+      resolveScroll(undefined, {
+        columns,
+        prefixWidth: 40,
+        hasRows: false,
+        resizable: true,
+        columnWidths: { name: 500 }
+      })
+    ).toEqual({
+      hasX: true,
+      hasY: false,
+      style: { '--seal-table-scroll-x': '780px' }
+    });
+  });
 });

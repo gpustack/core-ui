@@ -1,12 +1,17 @@
 import { Button, Checkbox } from 'antd';
+import classNames from 'classnames';
 import _ from 'lodash';
 import React from 'react';
+import AutoTooltip from '../../../../lib/components/auto-tooltip';
 import IconFont from '../../../../lib/components/icon-font';
 import { useIntl } from '../../../../lib/hooks/useIntl';
+import { formatTableMessage } from '../preferences';
 
 interface HeaderPrefixProps {
   expandable?: boolean | React.ReactNode;
   enableSelection?: boolean;
+  showRowNumber?: boolean;
+  rowNumberWidth?: number;
   onSelectAll?: (e: any) => void;
   onExpandAll?: (e: any) => void;
   expandAll?: boolean;
@@ -22,6 +27,8 @@ const HeaderPrefix: React.FC<HeaderPrefixProps> = (props) => {
     hasColumns,
     expandable,
     enableSelection,
+    showRowNumber,
+    rowNumberWidth,
     onSelectAll,
     onExpandAll,
     indeterminate,
@@ -32,34 +39,40 @@ const HeaderPrefix: React.FC<HeaderPrefixProps> = (props) => {
   } = props;
 
   const intl = useIntl();
+  const hasControls = Boolean(expandable || enableSelection);
+
+  if (!hasColumns || (!hasControls && !showRowNumber)) {
+    return null;
+  }
+
   // Fixed gutter shared with body/child rows; padding-left comes from the
-  // `.header-row-prefix-wrapper` less rule (same token as the row prefix).
+  // `.header-row-prefix-wrapper` less rule (same token as the row prefix) when
+  // expand/select controls are present.
   const wrapperStyle: React.CSSProperties = {
     width: prefixWidth,
-    boxSizing: 'border-box'
+    boxSizing: 'border-box',
+    flex: '0 0 auto'
   };
 
   const handleToggleExpand = () => {
     onExpandAll?.(!expandAll);
   };
 
-  const handleUnCheckAll = () => {
-    onSelectAll?.({
-      target: {
-        checked: false
-      }
-    });
-  };
+  const rowNumberTitle = formatTableMessage(
+    intl,
+    'common.table.rowNumber',
+    'No.'
+  );
 
-  if (!hasColumns) {
-    return null;
-  }
-  if (expandable && enableSelection) {
-    return (
-      <div
-        className="header-row-prefix-wrapper flex-center"
-        style={wrapperStyle}
-      >
+  return (
+    <div
+      className={classNames('header-row-prefix-wrapper', {
+        'flex-center': Boolean(expandable),
+        'header-row-prefix-only-row-number': !hasControls && showRowNumber
+      })}
+      style={wrapperStyle}
+    >
+      {expandable && (
         <span style={{ marginRight: 5 }}>
           {_.isBoolean(expandable) ? (
             <Button
@@ -89,69 +102,29 @@ const HeaderPrefix: React.FC<HeaderPrefixProps> = (props) => {
             expandable
           )}
         </span>
-        <Checkbox
-          onChange={onSelectAll}
-          indeterminate={indeterminate}
-          checked={selectAll}
-          disabled={disabled}
-        ></Checkbox>
-      </div>
-    );
-  }
-  if (expandable) {
-    return (
-      <div
-        className="header-row-prefix-wrapper flex-center"
-        style={wrapperStyle}
-      >
-        <span style={{ marginRight: 5 }}>
-          {_.isBoolean(expandable) ? (
-            <Button
-              type="text"
-              size="small"
-              onClick={handleToggleExpand}
-              style={{ paddingInline: 6 }}
-              aria-label={intl.formatMessage({
-                id: expandAll
-                  ? 'common.button.collapse'
-                  : 'common.button.expand'
-              })}
-            >
-              {expandAll ? (
-                <IconFont
-                  type="icon-collapse_all"
-                  className="font-size-16"
-                ></IconFont>
-              ) : (
-                <IconFont
-                  type="icon-uncollapse_all"
-                  className="font-size-16"
-                ></IconFont>
-              )}
-            </Button>
-          ) : (
-            expandable
-          )}
+      )}
+      {enableSelection && (
+        <span className="seal-table-prefix-checkbox">
+          <Checkbox
+            onChange={onSelectAll}
+            indeterminate={indeterminate}
+            checked={selectAll}
+            disabled={disabled}
+          ></Checkbox>
         </span>
-      </div>
-    );
-  }
-  // Selection without expansion. The checkbox needs the same wiring as the
-  // expandable+selection branch above: without `onChange` it is uncontrolled,
-  // so it ticks on click but never reaches `onSelectAll` and selects nothing.
-  if (enableSelection) {
-    return (
-      <div className="header-row-prefix-wrapper" style={wrapperStyle}>
-        <Checkbox
-          onChange={onSelectAll}
-          indeterminate={indeterminate}
-          checked={selectAll}
-          disabled={disabled}
-        ></Checkbox>
-      </div>
-    );
-  }
-  return null;
+      )}
+      {showRowNumber && (
+        <div
+          className="table-header seal-table-row-number-header"
+          style={{ width: rowNumberWidth }}
+        >
+          <AutoTooltip ghost>
+            <span className="table-header-cell">{rowNumberTitle}</span>
+          </AutoTooltip>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default HeaderPrefix;

@@ -1,13 +1,18 @@
-import { Empty } from 'antd';
+import { Empty, type PaginationProps } from 'antd';
 import React from 'react';
+import { computeRowNumber } from '../preferences';
 import { type ColumnProps } from '../types';
 import TableRow from './table-row';
 
 interface TableBodyProps {
   dataSource: any[];
   columns: ColumnProps[];
+  visibleColumnKeys?: Set<string>;
   gridTemplate?: string;
   prefixWidth?: number;
+  showRowNumber?: boolean;
+  rowNumberWidth?: number;
+  pagination?: PaginationProps;
   rowKey: string;
   rowSelection?: any;
   expandable?: any;
@@ -38,8 +43,12 @@ const TableBody: React.FC<TableBodyProps> = ({
   loadChildren,
   loadChildrenAPI,
   columns,
+  visibleColumnKeys,
   gridTemplate,
   prefixWidth,
+  showRowNumber,
+  rowNumberWidth,
+  pagination,
   onCell,
   empty,
   emptyMinHeight
@@ -63,8 +72,14 @@ const TableBody: React.FC<TableBodyProps> = ({
           record={item}
           rowIndex={index}
           columns={columns}
+          visibleColumnKeys={visibleColumnKeys}
           gridTemplate={gridTemplate}
           prefixWidth={prefixWidth}
+          showRowNumber={showRowNumber}
+          rowNumber={
+            showRowNumber ? computeRowNumber(index, pagination) : undefined
+          }
+          rowNumberWidth={rowNumberWidth}
           rowSelection={rowSelection}
           expandable={expandable}
           rowKey={rowKey}

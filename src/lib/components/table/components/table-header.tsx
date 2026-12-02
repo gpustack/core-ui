@@ -3,8 +3,8 @@ import classNames from 'classnames';
 import React from 'react';
 import AutoTooltip from '../../../../lib/components/auto-tooltip';
 import { useIntl } from '../../../../lib/hooks/useIntl';
+import { formatTableMessage } from '../preferences';
 import '../styles/header.less';
-
 import { type TableHeaderProps } from '../types';
 
 const TableHeader: React.FC<TableHeaderProps> = (props) => {
@@ -15,18 +15,18 @@ const TableHeader: React.FC<TableHeaderProps> = (props) => {
     firstCell,
     lastCell,
     sortOrder,
-    sortDirections = ['ascend', 'descend', null],
     defaultSortOrder,
     onSort,
     sorterList,
     sorter = false,
-    dataIndex
+    dataIndex,
+    resizable = false,
+    resizing = false,
+    hasColumnSettings = false,
+    onResizeStart,
+    onResizeReset
   } = props;
   const intl = useIntl();
-
-  // const [currentSortOrder, setCurrentSortOrder] = React.useState<
-  //   'ascend' | 'descend' | null
-  // >(sortOrder || defaultSortOrder || null);
 
   const getNextSortOrder = (current: 'ascend' | 'descend' | null) => {
     switch (current) {
@@ -39,33 +39,26 @@ const TableHeader: React.FC<TableHeaderProps> = (props) => {
     }
   };
 
-  const nextSortTips = () => {
-    if (!currentSortOrder) {
-      return intl.formatMessage({ id: 'common.sorter.tips.ascend' });
-    }
-    if (currentSortOrder === 'ascend') {
-      return intl.formatMessage({ id: 'common.sorter.tips.descend' });
-    }
-    return intl.formatMessage({ id: 'common.sorter.tips.cancel' });
-  };
-
   const computeSortOrder = (
-    sorterList: any,
-    dataIndex: string,
-    sortOrder?: any,
-    defaultSortOrder?: any
+    currentSorterList: any,
+    colKey: string,
+    colSortOrder?: any,
+    colDefaultSortOrder?: any
   ) => {
-    if (!sorterList) return sortOrder || defaultSortOrder || null;
+    if (!currentSorterList) return colSortOrder || colDefaultSortOrder || null;
 
-    if (Array.isArray(sorterList)) {
-      const item = sorterList.find(
-        (i) => i.columnKey === dataIndex || i.field === dataIndex
+    if (Array.isArray(currentSorterList)) {
+      const item = currentSorterList.find(
+        (i) => i.columnKey === colKey || i.field === colKey
       );
       return item?.order || null;
     }
 
-    if (sorterList.columnKey === dataIndex || sorterList.field === dataIndex) {
-      return sorterList.order;
+    if (
+      currentSorterList.columnKey === colKey ||
+      currentSorterList.field === colKey
+    ) {
+      return currentSorterList.order;
     }
 
     return null;
@@ -90,28 +83,11 @@ const TableHeader: React.FC<TableHeaderProps> = (props) => {
     );
   };
 
-  // useEffect(() => {
-  //   if (!sorterList) {
-  //     setCurrentSortOrder(null);
-  //     return;
-  //   }
-
-  //   if (Array.isArray(sorterList)) {
-  //     const sortItem = sorterList.find(
-  //       (item) => item.columnKey === dataIndex || item.field === dataIndex
-  //     );
-  //     setCurrentSortOrder(sortItem?.order || null);
-  //   } else {
-  //     if (
-  //       sorterList.columnKey === dataIndex ||
-  //       sorterList.field === dataIndex
-  //     ) {
-  //       setCurrentSortOrder(sorterList.order);
-  //     } else {
-  //       setCurrentSortOrder(null);
-  //     }
-  //   }
-  // }, [sorterList, dataIndex]);
+  const resizeAriaLabel = formatTableMessage(
+    intl,
+    'common.table.resizeColumn',
+    'Resize column'
+  );
 
   return (
     <div
@@ -122,7 +98,10 @@ const TableHeader: React.FC<TableHeaderProps> = (props) => {
         'table-header-right': align === 'right',
         'table-header-first': firstCell,
         'table-header-last': lastCell,
-        'table-header-sorter': sorter
+        'table-header-has-settings': lastCell && hasColumnSettings,
+        'table-header-sorter': sorter,
+        'table-header-resizable': resizable,
+        'table-header-resizing': resizing
       })}
     >
       {sorter ? (
@@ -147,6 +126,22 @@ const TableHeader: React.FC<TableHeaderProps> = (props) => {
         <AutoTooltip ghost>
           <span className="table-header-cell">{title}</span>
         </AutoTooltip>
+      )}
+      {resizable && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={resizeAriaLabel}
+          className={classNames('seal-table-resize-handle', {
+            'seal-table-resize-handle-active': resizing
+          })}
+          onPointerDown={(event) => onResizeStart?.(dataIndex, event)}
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+            onResizeReset?.(dataIndex);
+          }}
+          onClick={(event) => event.stopPropagation()}
+        />
       )}
     </div>
   );

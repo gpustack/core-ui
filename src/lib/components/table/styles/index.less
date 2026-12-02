@@ -21,7 +21,16 @@
       var(--ant-table-header-border-radius) 0 0;
 
     .header-row-prefix-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      height: 100%;
       padding-left: var(--ant-table-cell-padding-inline);
+      border-top-left-radius: var(--ant-table-header-border-radius);
+
+      &.header-row-prefix-only-row-number {
+        padding-left: 0;
+      }
     }
 
     .row {
@@ -30,10 +39,81 @@
       display: grid;
       align-items: center;
     }
+
+    .header-row-settings-anchor {
+      position: sticky;
+      inset-inline-end: 0;
+      z-index: 4;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 100%;
+      margin-inline-start: -36px;
+      border-top-right-radius: var(--ant-table-header-border-radius);
+      // Composite `--ant-color-fill-tertiary` (translucent) over the opaque
+      // `--ant-color-bg-container` surface so this sticky cell visually matches
+      // `.header-row-wrapper` in both themes while completely masking scrolled
+      // header text underneath.
+      background-color: var(--ant-color-bg-container);
+      background-image: linear-gradient(
+        var(--ant-color-fill-tertiary),
+        var(--ant-color-fill-tertiary)
+      );
+
+      &::before {
+        position: absolute;
+        top: 50%;
+        inset-inline-start: 0;
+        width: 1px;
+        height: 1.6em;
+        background-color: var(--ant-table-header-split-color);
+        transform: translateY(-50%);
+        content: '';
+      }
+
+      .seal-table-settings-trigger {
+        color: var(--ant-color-text-secondary);
+
+        &:hover {
+          color: var(--ant-color-text);
+        }
+      }
+    }
+  }
+
+  .seal-table-prefix-checkbox {
+    display: inline-flex;
+    align-items: center;
+    width: 24px;
+    flex: 0 0 24px;
+  }
+
+  .seal-table-row-number-header {
+    flex: 0 0 auto;
+    justify-content: center;
+    padding-inline: 8px;
+    box-sizing: border-box;
+  }
+
+  .seal-table-row-number-cell {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 8px;
+    box-sizing: border-box;
+    color: var(--ant-color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.seal-table-resizing {
+    user-select: none;
+    cursor: col-resize;
   }
 
   .row-box {
-    overflow: hidden;
     border-bottom: 1px solid var(--ant-color-split);
   }
 
@@ -69,9 +149,15 @@
     }
 
     .row-prefix-wrapper {
+      position: relative;
       display: flex;
       align-items: center;
+      align-self: stretch;
       padding-left: var(--ant-table-cell-padding-inline);
+
+      &.row-prefix-only-row-number {
+        padding-left: 0;
+      }
     }
   }
 
@@ -132,6 +218,12 @@
     }
   }
 
+  > .seal-table-scroll-content {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
   &.seal-table-scroll-x {
     overflow-x: auto;
 
@@ -144,10 +236,124 @@
     // keyword like `max-content`, which each of them would otherwise resolve to
     // a different length.
     > .seal-table-scroll-content {
-      display: flex;
-      flex-direction: column;
-      width: 100%;
       min-width: var(--seal-table-scroll-x);
+    }
+
+    // Pin the left prefix gutter (expand toggle, selection checkbox, row number)
+    // during horizontal scroll with opaque backgrounds so scrolled cells never
+    // bleed through underneath.
+    .header-row-prefix-wrapper {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 4;
+      background-color: var(--ant-color-bg-container);
+      background-image: linear-gradient(
+        var(--ant-color-fill-tertiary),
+        var(--ant-color-fill-tertiary)
+      );
+
+      &::after {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        inset-inline-end: -10px;
+        width: 10px;
+        pointer-events: none;
+        background: linear-gradient(to right, rgba(0, 0, 0, 0.08), transparent);
+        box-shadow: inset 1px 0 0 var(--ant-color-split);
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        content: '';
+      }
+    }
+
+    .row-wrapper {
+      .row-prefix-wrapper {
+        position: sticky;
+        inset-inline-start: 0;
+        z-index: 2;
+        background-color: var(--ant-color-bg-container);
+        transition: background-color 0.2s ease;
+
+        &::after {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          inset-inline-end: -10px;
+          width: 10px;
+          pointer-events: none;
+          background: linear-gradient(
+            to right,
+            rgba(0, 0, 0, 0.08),
+            transparent
+          );
+          box-shadow: inset 1px 0 0 var(--ant-color-split);
+          opacity: 0;
+          transition: opacity 0.2s ease;
+          content: '';
+        }
+      }
+
+      &:hover .row-prefix-wrapper,
+      &-selected:hover .row-prefix-wrapper {
+        background-color: var(--ant-color-bg-container);
+        background-image: linear-gradient(
+          var(--ant-table-row-hover-bg),
+          var(--ant-table-row-hover-bg)
+        );
+      }
+    }
+
+    // Keep expanded child rows' prefix gutter sticky alongside parent rows so
+    // scrolled child cells tuck underneath instead of sliding into the pinned
+    // checkbox / row-number column.
+    .row-children {
+      .seal-table-expanded-prefix-spacer {
+        position: sticky;
+        inset-inline-start: 0;
+        z-index: 2;
+        display: block;
+        align-self: stretch;
+        height: 100%;
+        background-color: var(--ant-color-bg-container);
+        border-top-left-radius: var(--border-radius-lg);
+        border-bottom-left-radius: var(--border-radius-lg);
+        transition: background-color 0.2s ease;
+
+        &::after {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          inset-inline-end: -10px;
+          width: 10px;
+          pointer-events: none;
+          background: linear-gradient(
+            to right,
+            rgba(0, 0, 0, 0.08),
+            transparent
+          );
+          box-shadow: inset 1px 0 0 var(--ant-color-split);
+          opacity: 0;
+          transition: opacity 0.2s ease;
+          content: '';
+        }
+      }
+
+      &:hover .seal-table-expanded-prefix-spacer {
+        background-color: var(--ant-color-bg-container);
+        background-image: linear-gradient(
+          var(--ant-table-row-hover-bg),
+          var(--ant-table-row-hover-bg)
+        );
+      }
+    }
+  }
+
+  &.seal-table-scrolled-x {
+    .header-row-prefix-wrapper::after,
+    .row-wrapper .row-prefix-wrapper::after,
+    .row-children .seal-table-expanded-prefix-spacer::after {
+      opacity: 1;
     }
   }
 
@@ -161,7 +367,7 @@
     .header-row-wrapper {
       position: sticky;
       top: 0;
-      z-index: 2;
+      z-index: 3;
     }
   }
 }
@@ -172,5 +378,64 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+.seal-table-settings-popover {
+  padding: 4px 2px;
+
+  .seal-table-settings-title {
+    font-weight: 500;
+    margin-bottom: 10px;
+    color: var(--ant-color-text);
+  }
+
+  .seal-table-settings-group {
+    &:not(:last-child) {
+      margin-bottom: 8px;
+    }
+  }
+
+  .seal-table-settings-group-title {
+    font-weight: 500;
+    margin-bottom: 6px;
+    margin-top: 2px;
+    color: var(--ant-color-text);
+  }
+
+  .seal-table-settings-item {
+    margin-bottom: 6px;
+
+    .ant-checkbox-wrapper {
+      display: flex;
+      align-items: center;
+      width: 100%;
+
+      > span:last-child {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+      }
+    }
+  }
+
+  .seal-table-settings-label {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    color: var(--ant-color-text-secondary);
+
+    .sub-title {
+      display: none;
+    }
+  }
+
+  .seal-table-settings-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 10px;
+    margin-top: 6px;
+    border-top: 1px solid var(--ant-color-split);
   }
 }
