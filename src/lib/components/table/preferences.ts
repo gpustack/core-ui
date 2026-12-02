@@ -142,7 +142,7 @@ export const setColumnVisibility = (
   // Never allow hiding the last remaining visible business column.
   if (!visible) {
     const remainingVisible = columns.filter(
-      (col) => !isColumnHidden(col, nextPrefs)
+      (col) => Boolean(col.dataIndex) && !isColumnHidden(col, nextPrefs)
     );
     if (remainingVisible.length === 0) {
       return prefs;

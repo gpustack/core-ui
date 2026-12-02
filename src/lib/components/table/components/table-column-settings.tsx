@@ -27,7 +27,7 @@ export interface TableColumnSettingsProps {
 }
 
 const TableColumnSettings: React.FC<TableColumnSettingsProps> = ({
-  columns,
+  columns: rawColumns,
   prefs,
   showRowNumberEnabled,
   config,
@@ -36,6 +36,10 @@ const TableColumnSettings: React.FC<TableColumnSettingsProps> = ({
   onReset
 }) => {
   const intl = useIntl();
+  const columns = useMemo(
+    () => rawColumns.filter((col) => Boolean(col.dataIndex)),
+    [rawColumns]
+  );
   const [open, setOpen] = useState(false);
   const [tooltipOpen, setTooltipOpen] = useState(false);
 
