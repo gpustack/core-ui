@@ -103,7 +103,8 @@ describe('table preferences', () => {
   it('prevents hiding the last remaining business column', () => {
     const singleCols: ColumnProps[] = [
       { title: 'A', dataIndex: 'a' },
-      { title: 'B', dataIndex: 'b' }
+      { title: 'B', dataIndex: 'b' },
+      { title: 'Actions', dataIndex: '' }
     ];
     const prefs = setColumnVisibility(
       singleCols,
@@ -113,6 +114,7 @@ describe('table preferences', () => {
     );
     expect(prefs.hiddenColumns).toEqual(['a']);
 
+    // Column without a valid dataIndex does not count as a remaining visible data column.
     const blocked = setColumnVisibility(singleCols, prefs, 'b', false);
     expect(blocked).toBe(prefs);
   });

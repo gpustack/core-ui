@@ -81,7 +81,7 @@ const RowPrefix: React.FC<RowPrefixProps> = (props) => {
               type="text"
               size="small"
               onClick={handleRowExpand}
-              disabled={!enableSelection && disableExpand}
+              disabled={disableExpand}
               aria-label={expandLabel}
             >
               <IconFont
