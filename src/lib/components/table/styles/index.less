@@ -273,7 +273,22 @@
         inset-inline-start: 0;
         z-index: 2;
         background-color: var(--ant-color-bg-container);
-        transition: background-color 0.2s ease;
+
+        // Paint the hover tint on an inset overlay whose opacity transitions
+        // on the same 0.2s curve as `.row-wrapper` / `.row-children`. A
+        // `linear-gradient()` background-image on `:hover` cannot interpolate,
+        // causing a brief two-tone split between the sticky prefix and the row.
+        &::before {
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          pointer-events: none;
+          border-radius: inherit;
+          background-color: var(--ant-table-row-hover-bg);
+          opacity: 0;
+          transition: opacity 0.2s ease;
+          content: '';
+        }
 
         &::after {
           position: absolute;
@@ -294,13 +309,9 @@
         }
       }
 
-      &:hover .row-prefix-wrapper,
-      &-selected:hover .row-prefix-wrapper {
-        background-color: var(--ant-color-bg-container);
-        background-image: linear-gradient(
-          var(--ant-table-row-hover-bg),
-          var(--ant-table-row-hover-bg)
-        );
+      &:hover .row-prefix-wrapper::before,
+      &-selected:hover .row-prefix-wrapper::before {
+        opacity: 1;
       }
     }
 
@@ -318,7 +329,18 @@
         background-color: var(--ant-color-bg-container);
         border-top-left-radius: var(--border-radius-lg);
         border-bottom-left-radius: var(--border-radius-lg);
-        transition: background-color 0.2s ease;
+
+        &::before {
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          pointer-events: none;
+          border-radius: inherit;
+          background-color: var(--ant-table-row-hover-bg);
+          opacity: 0;
+          transition: opacity 0.2s ease;
+          content: '';
+        }
 
         &::after {
           position: absolute;
@@ -339,12 +361,8 @@
         }
       }
 
-      &:hover .seal-table-expanded-prefix-spacer {
-        background-color: var(--ant-color-bg-container);
-        background-image: linear-gradient(
-          var(--ant-table-row-hover-bg),
-          var(--ant-table-row-hover-bg)
-        );
+      &:hover .seal-table-expanded-prefix-spacer::before {
+        opacity: 1;
       }
     }
   }
