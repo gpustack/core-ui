@@ -26,19 +26,22 @@ const RenderProgress = memo(
     } = props;
     const [open, setOpen] = React.useState(false);
 
+    const safePercent =
+      typeof percent === 'number' && Number.isFinite(percent) ? percent : 0;
+
     const strokeColor = useMemo(() => {
       if (download) {
         return 'var(--ant-color-primary)';
       }
 
-      if (percent <= 50) {
+      if (safePercent <= 50) {
         return 'var(--ant-color-success)';
       }
-      if (percent <= 80) {
+      if (safePercent <= 80) {
         return 'var(--ant-color-warning)';
       }
       return 'var(--ant-color-error)';
-    }, [percent]);
+    }, [download, safePercent]);
 
     useEffect(() => {
       setOpen(defaultOpen || false);
@@ -57,11 +60,11 @@ const RenderProgress = memo(
                   color: 'var(--color-progress-text)'
                 }}
               >
-                {percent}%
+                {safePercent}%
               </span>
             );
           }}
-          percent={percent}
+          percent={safePercent}
           success={{
             percent: successPercent,
             strokeColor: 'var(--ant-geekblue-3)'
@@ -69,7 +72,7 @@ const RenderProgress = memo(
           strokeColor={strokeColor}
         ></Progress>
       );
-    }, [percent, successPercent, strokeColor]);
+    }, [safePercent, successPercent, strokeColor]);
 
     return (
       <>

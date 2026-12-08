@@ -11,16 +11,21 @@ interface InfoColumnProps {
     render?: (val: any, data: any) => any;
   }[];
   style?: React.CSSProperties;
-  data: Record<string, any>;
+  data?: Record<string, any> | null;
 }
 const InfoColumn: React.FC<InfoColumnProps> = (props) => {
   const { data, fieldList, style } = props;
 
   const intl = useIntl();
 
+  if (!data || typeof data !== 'object' || !fieldList?.length) {
+    return null;
+  }
+
   return (
     <span className="flex" style={style}>
       {fieldList.map((item, index) => {
+        const value = data[item.key];
         return (
           <span key={item.key || index} className="flex-center">
             <span className="flex-column flex-center">
@@ -32,7 +37,7 @@ const InfoColumn: React.FC<InfoColumnProps> = (props) => {
               </span>
               <span style={{ color: 'var(--color-white-quaternary)' }}>
                 {' '}
-                {item.render?.(data[item.key], data) ?? data[item.key]}
+                {item.render?.(value, data) ?? value}
               </span>
             </span>
             {index < fieldList.length - 1 ? (
