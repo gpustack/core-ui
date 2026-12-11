@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { readStreamData } from '../fetch-chunk-data';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  fetchChunkedDataPostFormData,
+  readStreamData
+} from '../fetch-chunk-data';
 
 const encoder = new TextEncoder();
 const delta = (content: string) => ({ choices: [{ delta: { content } }] });
@@ -201,5 +204,76 @@ describe('readStreamData', () => {
     expect(await replay([sseWithBom])).toEqual([event]);
     expect(await replay([])).toEqual([]);
     expect(await replay([encoder.encode(': keep-alive\n\n')])).toEqual([]);
+  });
+
+  it('supports typed generic callbacks', async () => {
+    type ChunkEvent = { choices: Array<{ delta: { content: string } }> };
+    const event = delta('typed');
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify(event)}\n\n`)
+        );
+        controller.close();
+      }
+    });
+    const contents: string[] = [];
+    await readStreamData<ChunkEvent>(
+      stream.getReader(),
+      new TextDecoder('utf-8', { fatal: true }),
+      (chunk) => {
+        const content = chunk.choices[0]?.delta.content;
+        if (content) contents.push(content);
+      }
+    );
+    expect(contents).toEqual(['typed']);
+  });
+});
+
+describe('fetchChunkedDataPostFormData', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('excludes Content-Type headers while forwarding other headers', async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(new ReadableStream(), {
+          status: 200
+        })
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchChunkedDataPostFormData({
+      url: '/v1/audio/transcriptions',
+      data: { model: 'whisper-1' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer test-token',
+        'X-Custom-Header': 'custom-value'
+      }
+    });
+
+    const firstInit = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    expect(firstInit?.body).toBeInstanceOf(FormData);
+    const sentHeaders = new Headers(firstInit?.headers);
+    expect(sentHeaders.has('content-type')).toBe(false);
+    expect(sentHeaders.get('authorization')).toBe('Bearer test-token');
+    expect(sentHeaders.get('x-custom-header')).toBe('custom-value');
+
+    await fetchChunkedDataPostFormData({
+      url: '/v1/audio/transcriptions',
+      data: { model: 'whisper-1' },
+      headers: new Headers({
+        'content-type': 'multipart/form-data',
+        Authorization: 'Bearer second-token'
+      })
+    });
+
+    const secondInit = fetchMock.mock.calls[1]?.[1] as RequestInit | undefined;
+    const secondHeaders = new Headers(secondInit?.headers);
+    expect(secondHeaders.has('content-type')).toBe(false);
+    expect(secondHeaders.get('authorization')).toBe('Bearer second-token');
   });
 });
