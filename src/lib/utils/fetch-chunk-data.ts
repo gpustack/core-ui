@@ -118,13 +118,13 @@ export const fetchChunkedDataPostFormData = async (params: {
   headers?: any;
 }) => {
   const { url } = params;
+  const headers = new Headers(params.headers ?? undefined);
+  headers.delete('content-type');
   const response = await fetch(url, {
     method: 'POST',
     body: createFormData(params.data),
     signal: params.signal,
-    headers: {
-      ...(params.headers || {})
-    }
+    headers
   });
   if (!response.ok) {
     return await errorHandler(response);
@@ -139,15 +139,15 @@ export const fetchChunkedDataPostFormData = async (params: {
   };
 };
 
-export const readStreamData = async (
+export const readStreamData = async <T = any>(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   decoder: TextDecoder,
-  callback: (data: any) => void,
+  callback: (data: T) => void,
   throttleDelay = 200
 ) => {
   const pending: unknown[] = [];
   const flush = () => {
-    for (const event of pending.splice(0)) callback(event);
+    for (const event of pending.splice(0)) callback(event as T);
   };
   const throttledFlush = throttle(flush, throttleDelay);
   const queueFrame = (frame: string) => {
