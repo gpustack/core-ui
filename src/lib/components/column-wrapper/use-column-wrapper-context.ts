@@ -13,6 +13,7 @@ interface WrapperContextProps {
   scrollToTarget?: (target: any, offset?: number) => void;
   getScrollElement?: () => HTMLElement | null;
   setSScrollContentPaddingBottom?: (padding: number) => void;
+  viewportElement?: HTMLElement | null;
 }
 
 export const WrapperContext = createContext<WrapperContextProps>(

@@ -1,5 +1,14 @@
 import { useMemoizedFn } from 'ahooks';
-import { useRef, useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
+import {
+  escapeFieldSelector,
+  getScrollParent,
+  getViewportTop,
+  overlayViewportAttribute
+} from './scroll-utils';
+
+export { getScrollParent };
+export const DEFAULT_SCROLL_OFFSET = 16;
 
 interface ScrollOptions {
   wait?: number;
@@ -8,26 +17,7 @@ interface ScrollOptions {
   offsetTop?: number;
 }
 
-const overlayViewportAttribute = 'data-overlayscrollbars-viewport';
 const overlayUpdateTimeout = 200;
-
-export const getScrollParent = (el: HTMLElement): HTMLElement => {
-  let parent = el.parentElement;
-  while (parent) {
-    // OverlayScrollbars hides overflow until content exceeds the viewport.
-    // Its viewport is still the scroll owner while the holder is being added.
-    const { overflowY } = getComputedStyle(parent);
-    if (
-      parent.hasAttribute(overlayViewportAttribute) ||
-      overflowY === 'auto' ||
-      overflowY === 'scroll'
-    ) {
-      return parent;
-    }
-    parent = parent.parentElement;
-  }
-  return (document.scrollingElement || document.documentElement) as HTMLElement;
-};
 
 const waitForOverlayOverflow = (viewport: HTMLElement) =>
   new Promise<void>((resolve) => {
@@ -52,12 +42,7 @@ export const getScrollPosition = (
   holder: HTMLElement,
   offsetTop: number
 ) => {
-  const isDocument =
-    viewport === document.scrollingElement ||
-    viewport === document.documentElement;
-  const viewportTop = isDocument
-    ? 0
-    : viewport.getBoundingClientRect().top + viewport.clientTop;
+  const viewportTop = getViewportTop(viewport);
   const top = Math.max(
     0,
     target.getBoundingClientRect().top -
@@ -101,7 +86,11 @@ export default function useScrollAfterExpand({
   setActiveKey,
   segmentOptions,
   defaultWait = 300,
-  segmentedTop = { top: 0, offsetTop: 96 }
+  segmentedTop = { top: 0, offsetTop: 96 },
+  headerRef,
+  scrollOffset = DEFAULT_SCROLL_OFFSET,
+  onScrollCommit,
+  onScrollAbort
 }: {
   activeKey: string[];
   setActiveKey: (keys: string[]) => void;
@@ -116,6 +105,14 @@ export default function useScrollAfterExpand({
     top: number;
     offsetTop: number;
   };
+  headerRef?: RefObject<HTMLDivElement>;
+  scrollOffset?: number;
+  onScrollCommit?: (info: {
+    target: string;
+    expectedTop: number;
+    viewport: HTMLElement;
+  }) => void;
+  onScrollAbort?: (info: { target: string }) => void;
 }) {
   const [holderHeight, setHolderHeight] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -133,22 +130,54 @@ export default function useScrollAfterExpand({
       }
 
       const current = segmentOptions.find((item) => item.value === val);
-      if (!current?.field) return;
+      if (!current?.field) {
+        if (request === scrollRequestRef.current) {
+          onScrollAbort?.({ target: val });
+        }
+        return;
+      }
       await new Promise(requestAnimationFrame);
       if (request !== scrollRequestRef.current) return;
 
-      const el = containerRef.current?.querySelector<HTMLElement>(
-        `[data-field="${current.field}"]`
+      const container = containerRef.current;
+      const fieldEl = container?.querySelector<HTMLElement>(
+        `[data-field="${escapeFieldSelector(current.field)}"]`
       );
       const holder = holderRef.current;
-      if (!el || !holder) return;
+      if (!fieldEl || !holder) {
+        onScrollAbort?.({ target: val });
+        return;
+      }
+
+      const headerEl = headerRef?.current;
+      const headerHeight =
+        headerEl && headerEl.isConnected
+          ? headerEl.getBoundingClientRect().height
+          : 0;
+      const useHeaderAlignment = headerHeight > 0;
+
+      // When a sticky tabs header is present, align CollapsePanel sections to
+      // their `.ant-collapse-header` so anchors on the header (benchmark) and
+      // anchors in the panel body (deployments/providers/instances) land at the
+      // exact same distance below the tabs bar.
+      const collapseItem = fieldEl.closest<HTMLElement>('.ant-collapse-item');
+      const el =
+        useHeaderAlignment && collapseItem && container?.contains(collapseItem)
+          ? (collapseItem.querySelector<HTMLElement>(
+              ':scope > .ant-collapse-header'
+            ) ?? collapseItem)
+          : fieldEl;
 
       const viewport = getScrollParent(el);
+      const resolvedOffsetTop = useHeaderAlignment
+        ? segmentedTop.top + headerHeight + scrollOffset
+        : segmentedTop.top + (options?.offsetTop ?? segmentedTop.offsetTop);
+
       const position = getScrollPosition(
         el,
         viewport,
         holder,
-        segmentedTop.top + (options?.offsetTop ?? segmentedTop.offsetTop)
+        resolvedOffsetTop
       );
       setHolderHeight(position.holderHeight);
       await new Promise(requestAnimationFrame);
@@ -166,10 +195,17 @@ export default function useScrollAfterExpand({
       }
 
       if (request === scrollRequestRef.current && el.isConnected) {
+        onScrollCommit?.({
+          target: val,
+          expectedTop: position.top,
+          viewport
+        });
         viewport.scrollTo({
           top: position.top,
           behavior: options?.behavior ?? 'smooth'
         });
+      } else if (request === scrollRequestRef.current) {
+        onScrollAbort?.({ target: val });
       }
     }
   );

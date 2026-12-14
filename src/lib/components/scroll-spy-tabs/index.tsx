@@ -8,7 +8,9 @@ import React, {
 } from 'react';
 import styled from 'styled-components';
 import SegmentLine from '../../../lib/components/segment-line';
+import { useColumnWrapperContext } from '../column-wrapper/use-column-wrapper-context';
 import useFieldScroll from './use-field-scroll';
+import useScrollSpy from './use-scroll-spy';
 
 const SegmentedHeader = styled.div<{ $top?: number }>`
   position: sticky;
@@ -24,6 +26,9 @@ const SegmentedHeader = styled.div<{ $top?: number }>`
  * defaultTarget: The default active target tab in uncontrolled mode
  * value: The active target tab in controlled mode
  * onChange: Called when a tab is clicked or handleTargetChange is invoked
+ * onScrollChange: Called when scrolling syncs the active tab (falls back to onChange in controlled mode)
+ * scrollSpy: Whether scrolling the content automatically syncs the active tab (default: true)
+ * scrollOffset: Extra gap (in px) below the sticky tabs bar when clicking a tab (default: 16)
  * segmentedTop: { // Mostlty, It's always a constants.
  *   top: number; // The top offset for the sticky header
  *   offsetTop: number; // The offset top for the target
@@ -39,6 +44,9 @@ interface ScrollSpyTabsProps {
   defaultTarget?: string;
   value?: string;
   onChange?: (value: string) => void;
+  onScrollChange?: (value: string) => void;
+  scrollSpy?: boolean;
+  scrollOffset?: number;
   segmentedTop: {
     top: number;
     offsetTop: number;
@@ -66,6 +74,9 @@ const ScrollSpyTabs: React.FC<ScrollSpyTabsProps> = forwardRef(
       defaultTarget,
       value,
       onChange,
+      onScrollChange,
+      scrollSpy = true,
+      scrollOffset,
       activeKey,
       setActiveKey,
       children
@@ -77,6 +88,22 @@ const ScrollSpyTabs: React.FC<ScrollSpyTabsProps> = forwardRef(
     );
     const selectedTarget = value ?? target;
     const requestedTargetRef = useRef<string>();
+    const lastScrollSyncedRef = useRef<string | undefined>(undefined);
+    const prevValueRef = useRef<string | undefined>(value);
+    const headerRef = useRef<HTMLDivElement>(null);
+    const { viewportElement } = useColumnWrapperContext();
+
+    const scrollCommitRef = useRef<
+      | ((info: {
+          target: string;
+          expectedTop: number;
+          viewport: HTMLElement;
+        }) => void)
+      | null
+    >(null);
+    const scrollAbortRef = useRef<((info: { target: string }) => void) | null>(
+      null
+    );
 
     const { scrollToSegment, holderHeight, containerRef, holderRef } =
       useFieldScroll({
@@ -84,8 +111,49 @@ const ScrollSpyTabs: React.FC<ScrollSpyTabsProps> = forwardRef(
         setActiveKey,
         segmentOptions,
         segmentedTop: segmentedTop,
-        getScrollElementScrollableHeight: getScrollElementScrollableHeight
+        headerRef,
+        scrollOffset,
+        getScrollElementScrollableHeight: getScrollElementScrollableHeight,
+        onScrollCommit: (info) => scrollCommitRef.current?.(info),
+        onScrollAbort: (info) => scrollAbortRef.current?.(info)
       });
+
+    const handleScrollSync = useMemoizedFn((nextTarget: string) => {
+      if (nextTarget === selectedTarget) {
+        return;
+      }
+      requestedTargetRef.current = undefined;
+      lastScrollSyncedRef.current = nextTarget;
+      if (value === undefined) {
+        setTarget(nextTarget);
+        onScrollChange?.(nextTarget);
+        return;
+      }
+      if (onScrollChange) {
+        onScrollChange(nextTarget);
+      } else {
+        onChange?.(nextTarget);
+      }
+    });
+
+    const {
+      lockForNavigation,
+      notifyScrollCommit,
+      notifyScrollAbort,
+      pinTarget,
+      releaseLock
+    } = useScrollSpy({
+      enabled: scrollSpy,
+      containerRef,
+      headerRef,
+      viewportElement,
+      segmentOptions,
+      segmentedTop,
+      activeTarget: selectedTarget,
+      onSyncTarget: handleScrollSync
+    });
+    scrollCommitRef.current = notifyScrollCommit;
+    scrollAbortRef.current = notifyScrollAbort;
 
     const scrollToTarget = useMemoizedFn((val: string) => {
       if (value === undefined) {
@@ -107,8 +175,25 @@ const ScrollSpyTabs: React.FC<ScrollSpyTabsProps> = forwardRef(
           !segmentOptions.some((option) => option.value === requestedTarget))
       ) {
         throttleScrollToSegment.cancel();
+        requestedTargetRef.current = undefined;
+        releaseLock();
       }
-    }, [value, segmentOptions, throttleScrollToSegment]);
+
+      if (value !== undefined && value !== prevValueRef.current) {
+        if (value === lastScrollSyncedRef.current) {
+          lastScrollSyncedRef.current = undefined;
+        } else if (value !== requestedTargetRef.current) {
+          pinTarget(value);
+        }
+      }
+      prevValueRef.current = value;
+    }, [
+      value,
+      segmentOptions,
+      throttleScrollToSegment,
+      releaseLock,
+      pinTarget
+    ]);
 
     useEffect(
       () => () => throttleScrollToSegment.cancel(),
@@ -117,6 +202,8 @@ const ScrollSpyTabs: React.FC<ScrollSpyTabsProps> = forwardRef(
 
     const handleTargetChange = (val: string) => {
       requestedTargetRef.current = val;
+      lastScrollSyncedRef.current = undefined;
+      lockForNavigation(val);
       onChange?.(val);
       throttleScrollToSegment(val);
     };
@@ -128,7 +215,7 @@ const ScrollSpyTabs: React.FC<ScrollSpyTabsProps> = forwardRef(
     return (
       <div ref={containerRef}>
         {segmentOptions.length > 0 && (
-          <SegmentedHeader $top={segmentedTop.top}>
+          <SegmentedHeader ref={headerRef} $top={segmentedTop.top}>
             <SegmentLine
               theme={'light'}
               value={selectedTarget}
