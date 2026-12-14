@@ -24,28 +24,34 @@ const segmentOptions = ['basic', 'pd'].map((value) => ({
   field: value
 }));
 const scrollTo = vi.fn();
+const onScrollCommit = vi.fn();
+const onScrollAbort = vi.fn();
 type ScrollToSegment = (key: string) => Promise<void>;
 const formRef = createRef<ScrollToSegment>();
 let viewport: HTMLElement;
 let stylesheet: HTMLStyleElement;
 let root: Root;
 
-const Form = forwardRef<ScrollToSegment>(function Form(_, ref) {
-  const scroll = useScrollAfterExpand({
-    activeKey: ['basic', 'pd'],
-    setActiveKey: vi.fn(),
-    segmentOptions,
-    segmentedTop: { top: 0, offsetTop: 96 }
-  });
-  useImperativeHandle(ref, () => scroll.scrollToSegment);
-  return createElement(
-    'div',
-    { ref: scroll.containerRef },
-    createElement('div', { 'data-field': 'basic' }),
-    createElement('div', { 'data-field': 'pd' }),
-    createElement('div', { ref: scroll.holderRef })
-  );
-});
+const Form = forwardRef<ScrollToSegment, { activeKey?: string[] }>(
+  function Form({ activeKey = ['basic', 'pd'] }, ref) {
+    const scroll = useScrollAfterExpand({
+      activeKey,
+      setActiveKey: vi.fn(),
+      segmentOptions,
+      segmentedTop: { top: 0, offsetTop: 96 },
+      onScrollCommit,
+      onScrollAbort
+    });
+    useImperativeHandle(ref, () => scroll.scrollToSegment);
+    return createElement(
+      'div',
+      { ref: scroll.containerRef },
+      createElement('div', { 'data-field': 'basic' }),
+      createElement('div', { 'data-field': 'pd' }),
+      createElement('div', { ref: scroll.holderRef })
+    );
+  }
+);
 
 const navigate = (key: string) => {
   const scrollToSegment = formRef.current;
@@ -71,6 +77,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   scrollTo.mockReset();
+  onScrollCommit.mockReset();
+  onScrollAbort.mockReset();
   viewport = document.createElement('div');
   viewport.id = 'overlay-viewport';
   viewport.setAttribute(attribute, 'overflowYHidden');
@@ -152,5 +160,37 @@ describe('navigation during the first OverlayScrollbars overflow update', () => 
       top: 204,
       behavior: 'smooth'
     });
+  });
+
+  it('skips scroll callbacks when unmounted during expand delay or overflow wait', async () => {
+    // 1. Unmount during waiting for overlay overflow (after rAF + setHolderHeight).
+    const pendingOverflow = navigate('pd');
+    await advance(80);
+    act(() => root.unmount());
+    await updateOverflow();
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    await pendingOverflow;
+
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(onScrollCommit).not.toHaveBeenCalled();
+    expect(onScrollAbort).not.toHaveBeenCalled();
+
+    // 2. Unmount during the collapsed-section expand setTimeout delay.
+    root = createRoot(viewport);
+    act(() =>
+      root.render(createElement(Form, { ref: formRef, activeKey: ['basic'] }))
+    );
+    const pendingExpand = navigate('pd');
+    act(() => root.unmount());
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    await pendingExpand;
+
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(onScrollCommit).not.toHaveBeenCalled();
+    expect(onScrollAbort).not.toHaveBeenCalled();
   });
 });
