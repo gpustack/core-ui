@@ -228,6 +228,195 @@ describe('readStreamData', () => {
     );
     expect(contents).toEqual(['typed']);
   });
+
+  it('flushes parsed pending events once on non-abort transport errors and rethrows original error', async () => {
+    const first = delta('A');
+    const second = delta('B');
+    const received: unknown[] = [];
+    let reads = 0;
+    const networkError = new TypeError('network error');
+
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (reads === 0) {
+            reads++;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(first)}\n\n`)
+            );
+          } else if (reads === 1) {
+            reads++;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(second)}\n\n`)
+            );
+          } else {
+            controller.error(networkError);
+          }
+        }
+      },
+      { highWaterMark: 0 }
+    );
+
+    await expect(
+      readStreamData(
+        stream.getReader(),
+        new TextDecoder('utf-8', { fatal: true }),
+        (event) => received.push(event),
+        200
+      )
+    ).rejects.toBe(networkError);
+
+    expect(received).toEqual([first, second]);
+    await new Promise((resolve) => setTimeout(resolve, 230));
+    expect(received).toEqual([first, second]);
+  });
+
+  it('skips flushing pending events when aborted with a custom string reason via AbortSignal', async () => {
+    const first = delta('first');
+    const second = delta('second');
+    const received: unknown[] = [];
+    const abortController = new AbortController();
+    let reads = 0;
+
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (reads === 0) {
+            reads++;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(first)}\n\n`)
+            );
+          } else if (reads === 1) {
+            reads++;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(second)}\n\n`)
+            );
+          } else {
+            abortController.abort('stop');
+            controller.error(abortController.signal.reason);
+          }
+        }
+      },
+      { highWaterMark: 0 }
+    );
+
+    await expect(
+      readStreamData(
+        stream.getReader(),
+        new TextDecoder('utf-8', { fatal: true }),
+        (event) => received.push(event),
+        50,
+        abortController.signal
+      )
+    ).rejects.toBe('stop');
+
+    expect(received).toEqual([first]);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(received).toEqual([first]);
+  });
+
+  it('propagates callback failures directly and prevents recovery callback errors from masking stream errors', async () => {
+    const first = delta('A');
+    const second = delta('B');
+    const callbackError = new Error('consumer failed');
+    let calls = 0;
+
+    const stream1 = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify(first)}\n\ndata: ${JSON.stringify(second)}\n\n`
+          )
+        );
+        controller.close();
+      }
+    });
+
+    await expect(
+      readStreamData(
+        stream1.getReader(),
+        new TextDecoder('utf-8', { fatal: true }),
+        () => {
+          calls++;
+          throw callbackError;
+        },
+        50
+      )
+    ).rejects.toBe(callbackError);
+    expect(calls).toBe(1);
+
+    const networkError = new TypeError('connection reset');
+    let reads = 0;
+    let recoveryCalls = 0;
+    const stream2 = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (reads === 0) {
+            reads++;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(first)}\n\n`)
+            );
+          } else if (reads === 1) {
+            reads++;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(second)}\n\n`)
+            );
+          } else {
+            controller.error(networkError);
+          }
+        }
+      },
+      { highWaterMark: 0 }
+    );
+
+    await expect(
+      readStreamData(
+        stream2.getReader(),
+        new TextDecoder('utf-8', { fatal: true }),
+        () => {
+          recoveryCalls++;
+          if (recoveryCalls === 2) {
+            throw new Error('secondary callback failure');
+          }
+        },
+        200
+      )
+    ).rejects.toBe(networkError);
+    expect(recoveryCalls).toBe(2);
+  });
+
+  it('discards incomplete buffered frames on non-abort transport failures', async () => {
+    const received: unknown[] = [];
+    const networkError = new TypeError('truncated stream');
+    let reads = 0;
+
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (reads === 0) {
+            reads++;
+            controller.enqueue(
+              encoder.encode('data: {"choices":[{"delta":{"content":"partial"')
+            );
+          } else {
+            controller.error(networkError);
+          }
+        }
+      },
+      { highWaterMark: 0 }
+    );
+
+    await expect(
+      readStreamData(
+        stream.getReader(),
+        new TextDecoder('utf-8', { fatal: true }),
+        (event) => received.push(event),
+        50
+      )
+    ).rejects.toBe(networkError);
+
+    expect(received).toEqual([]);
+  });
 });
 
 describe('fetchChunkedDataPostFormData', () => {
