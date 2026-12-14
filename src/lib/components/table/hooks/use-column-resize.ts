@@ -81,9 +81,8 @@ const useColumnResize = ({
       cleanupRef.current();
       cleanupRef.current = null;
       setResizingColumn(null);
-      containerRef.current?.style.removeProperty('--seal-table-scroll-x');
     }
-  }, [resizable, containerRef]);
+  }, [resizable]);
 
   useEffect(() => {
     return () => {
