@@ -1,5 +1,5 @@
 import { useMemoizedFn } from 'ahooks';
-import { type RefObject, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   escapeFieldSelector,
   getScrollParent,
@@ -119,6 +119,13 @@ export default function useScrollAfterExpand({
   const holderRef = useRef<HTMLDivElement>(null);
   const scrollRequestRef = useRef(0);
 
+  useEffect(
+    () => () => {
+      scrollRequestRef.current += 1;
+    },
+    []
+  );
+
   const scrollToSegment = useMemoizedFn(
     async (val: string, options?: ScrollOptions) => {
       const request = ++scrollRequestRef.current;
@@ -127,11 +134,12 @@ export default function useScrollAfterExpand({
         await new Promise((resolve) => {
           setTimeout(resolve, options?.wait ?? defaultWait);
         });
+        if (request !== scrollRequestRef.current) return;
       }
 
       const current = segmentOptions.find((item) => item.value === val);
       if (!current?.field) {
-        if (request === scrollRequestRef.current) {
+        if (request === scrollRequestRef.current && containerRef.current) {
           onScrollAbort?.({ target: val });
         }
         return;
@@ -140,7 +148,9 @@ export default function useScrollAfterExpand({
       if (request !== scrollRequestRef.current) return;
 
       const container = containerRef.current;
-      const fieldEl = container?.querySelector<HTMLElement>(
+      if (!container) return;
+
+      const fieldEl = container.querySelector<HTMLElement>(
         `[data-field="${escapeFieldSelector(current.field)}"]`
       );
       const holder = holderRef.current;
@@ -162,7 +172,7 @@ export default function useScrollAfterExpand({
       // exact same distance below the tabs bar.
       const collapseItem = fieldEl.closest<HTMLElement>('.ant-collapse-item');
       const el =
-        useHeaderAlignment && collapseItem && container?.contains(collapseItem)
+        useHeaderAlignment && collapseItem && container.contains(collapseItem)
           ? (collapseItem.querySelector<HTMLElement>(
               ':scope > .ant-collapse-header'
             ) ?? collapseItem)
