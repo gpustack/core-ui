@@ -417,6 +417,57 @@ describe('readStreamData', () => {
 
     expect(received).toEqual([]);
   });
+
+  it('rejects readStreamData and cancels the reader when a trailing throttled callback throws', async () => {
+    const first = delta('A');
+    const second = delta('B');
+    const trailingError = new Error('trailing consumer failure');
+    let reads = 0;
+    let calls = 0;
+    let cancelled = false;
+    let cancelReason: unknown;
+
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (reads === 0) {
+            reads++;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(first)}\n\n`)
+            );
+          } else if (reads === 1) {
+            reads++;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(second)}\n\n`)
+            );
+          } else {
+            return new Promise<void>(() => {});
+          }
+        },
+        cancel(reason) {
+          cancelled = true;
+          cancelReason = reason;
+        }
+      },
+      { highWaterMark: 0 }
+    );
+
+    await expect(
+      readStreamData(
+        stream.getReader(),
+        new TextDecoder('utf-8', { fatal: true }),
+        () => {
+          calls++;
+          if (calls === 2) throw trailingError;
+        },
+        30
+      )
+    ).rejects.toBe(trailingError);
+
+    expect(calls).toBe(2);
+    expect(cancelled).toBe(true);
+    expect(cancelReason).toBe(trailingError);
+  });
 });
 
 describe('fetchChunkedDataPostFormData', () => {
