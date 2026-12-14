@@ -18,6 +18,34 @@ export const clampColumnWidth = (width: number) => {
   );
 };
 
+/**
+ * Snapshot visible resizable columns' current widths before a drag begins so
+ * resizing one column does not squeeze or stretch its neighbours. Non-resizable
+ * columns (e.g. fixed action columns) are skipped so their declared `width`
+ * stays authoritative, and snapshotted widths are clamped to interactive bounds.
+ */
+export const snapshotColumnWidths = (
+  columns: ColumnProps[],
+  columnWidths: Record<string, number>,
+  measuredWidths: Array<number | undefined>
+): Record<string, number> => {
+  const baselineWidths: Record<string, number> = { ...columnWidths };
+  columns.forEach((col, index) => {
+    if (!col.dataIndex || col.resizable === false) return;
+    const existing = baselineWidths[col.dataIndex];
+    if (existing && existing > 0) return;
+    const rectWidth = measuredWidths[index];
+    if (rectWidth && rectWidth > 0) {
+      baselineWidths[col.dataIndex] = clampColumnWidth(rectWidth);
+    } else if (col.width && col.width > 0) {
+      baselineWidths[col.dataIndex] = clampColumnWidth(col.width);
+    } else if (col.minWidth && col.minWidth > 0) {
+      baselineWidths[col.dataIndex] = clampColumnWidth(col.minWidth);
+    }
+  });
+  return baselineWidths;
+};
+
 export interface ResizePreview {
   gridTemplate: string;
   scrollX?: string;
@@ -49,6 +77,15 @@ const useColumnResize = ({
   const previewRef = useRef<ResizePreview | null>(null);
 
   useEffect(() => {
+    if (!resizable && cleanupRef.current) {
+      cleanupRef.current();
+      cleanupRef.current = null;
+      setResizingColumn(null);
+      containerRef.current?.style.removeProperty('--seal-table-scroll-x');
+    }
+  }, [resizable, containerRef]);
+
+  useEffect(() => {
     return () => {
       cleanupRef.current?.();
       cleanupRef.current = null;
@@ -73,24 +110,14 @@ const useColumnResize = ({
     const headerRowEl = headerEl?.parentElement;
     const headerCells = headerRowEl ? Array.from(headerRowEl.children) : [];
 
-    // Snapshot every visible column's rendered pixel width so resizing one
-    // column changes ONLY that column (and total table width) without squeezing
-    // or stretching its neighbours.
-    const baselineWidths: Record<string, number> = { ...columnWidths };
-    columns.forEach((col, index) => {
-      if (!col.dataIndex) return;
-      const existing = baselineWidths[col.dataIndex];
-      if (existing && existing > 0) return;
-      const cellEl = headerCells[index] as HTMLElement | undefined;
-      const rectWidth = cellEl?.getBoundingClientRect().width;
-      if (rectWidth && rectWidth > 0) {
-        baselineWidths[col.dataIndex] = Math.round(rectWidth);
-      } else if (col.width && col.width > 0) {
-        baselineWidths[col.dataIndex] = Math.round(col.width);
-      } else if (col.minWidth && col.minWidth > 0) {
-        baselineWidths[col.dataIndex] = Math.round(col.minWidth);
-      }
-    });
+    const baselineWidths = snapshotColumnWidths(
+      columns,
+      columnWidths,
+      columns.map((_, index) => {
+        const cellEl = headerCells[index] as HTMLElement | undefined;
+        return cellEl?.getBoundingClientRect().width;
+      })
+    );
 
     const measuredWidth = headerEl?.getBoundingClientRect().width;
     const startWidth =

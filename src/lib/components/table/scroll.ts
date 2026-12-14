@@ -17,9 +17,10 @@ const columnsFloorWidth = (
   hasCustomWidths = false
 ) =>
   columns.reduce((total, column) => {
-    const resized = column.dataIndex
-      ? columnWidths?.[column.dataIndex]
-      : undefined;
+    const resized =
+      column.resizable !== false && column.dataIndex
+        ? columnWidths?.[column.dataIndex]
+        : undefined;
     if (resized && resized > 0) {
       return total + Math.round(resized);
     }
@@ -59,11 +60,18 @@ export const resolveScroll = (
 ): ResolvedScroll => {
   const x = scroll?.x;
   const y = scroll?.y;
+  const hasRows = options.hasRows ?? true;
   const hasCustomWidths = Boolean(
     options.columnWidths &&
-    Object.values(options.columnWidths).some(
-      (width) => typeof width === 'number' && width > 0
-    )
+    (options.columns
+      ? options.columns.some((column) => {
+          if (column.resizable === false || !column.dataIndex) return false;
+          const width = options.columnWidths?.[column.dataIndex];
+          return typeof width === 'number' && width > 0;
+        })
+      : Object.values(options.columnWidths).some(
+          (width) => typeof width === 'number' && width > 0
+        ))
   );
   const effectiveX =
     x !== undefined
@@ -71,11 +79,7 @@ export const resolveScroll = (
       : options.resizable || hasCustomWidths
         ? true
         : undefined;
-  const hasX =
-    effectiveX !== undefined &&
-    ((options.hasRows ?? true) ||
-      hasCustomWidths ||
-      Boolean(options.isResizing));
+  const hasX = effectiveX !== undefined && hasRows;
   const hasY = y !== undefined;
 
   if (!hasX && !hasY) {
