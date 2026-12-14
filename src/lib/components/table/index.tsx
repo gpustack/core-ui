@@ -164,6 +164,8 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
     [visibleColumns, hasRows, columnWidths]
   );
 
+  const activeResizable = resizableEnabled && hasRows;
+
   const { resizingColumn, previewRef, handleResizeStart } = useColumnResize({
     containerRef,
     columns: visibleColumns,
@@ -171,7 +173,7 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
     prefixWidth,
     hasRows,
     scroll,
-    resizable: resizableEnabled,
+    resizable: activeResizable,
     onCommitWidths: handleCommitColumnWidths
   });
 
@@ -182,7 +184,7 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
     prefixWidth,
     hasRows,
     columnWidths,
-    resizable: resizableEnabled,
+    resizable: activeResizable,
     isResizing: Boolean(resizingColumn)
   });
 
@@ -322,7 +324,7 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
           sortDirections={sortDirections}
           sorterList={sorterList}
           showSorterTooltip={showSorterTooltip}
-          resizable={resizableEnabled}
+          resizable={activeResizable}
           resizingColumn={resizingColumn}
           hasColumnSettings={showSettingsAnchor}
           onResizeStart={handleResizeStart}

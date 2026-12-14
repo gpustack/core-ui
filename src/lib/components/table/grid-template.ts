@@ -28,9 +28,10 @@ export const buildGridTemplate = (
 
   return columns
     .map((col) => {
-      const resizedWidth = col.dataIndex
-        ? columnWidths?.[col.dataIndex]
-        : undefined;
+      const resizedWidth =
+        hasRows && col.resizable !== false && col.dataIndex
+          ? columnWidths?.[col.dataIndex]
+          : undefined;
       if (resizedWidth && resizedWidth > 0) {
         return `${Math.round(resizedWidth)}px`;
       }

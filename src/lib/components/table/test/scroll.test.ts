@@ -122,7 +122,7 @@ describe('resolveScroll', () => {
       '--seal-table-scroll-x': '780px'
     });
 
-    // Keeps x off when empty without custom widths, and enables it once resized.
+    // Keeps x off when empty even if cached columnWidths or scroll.x exist.
     expect(
       resolveScroll(undefined, {
         columns,
@@ -133,14 +133,17 @@ describe('resolveScroll', () => {
     ).toEqual({ hasX: false, hasY: false });
 
     expect(
-      resolveScroll(undefined, {
-        columns,
-        prefixWidth: 40,
-        hasRows: false,
-        resizable: true,
-        isResizing: true
-      }).hasX
-    ).toBe(true);
+      resolveScroll(
+        { x: true },
+        {
+          columns,
+          prefixWidth: 40,
+          hasRows: false,
+          resizable: true,
+          columnWidths: { name: 1200, type: 1200 }
+        }
+      )
+    ).toEqual({ hasX: false, hasY: false });
 
     expect(
       resolveScroll(undefined, {
@@ -148,12 +151,49 @@ describe('resolveScroll', () => {
         prefixWidth: 40,
         hasRows: false,
         resizable: true,
+        isResizing: true,
         columnWidths: { name: 500 }
       })
+    ).toEqual({ hasX: false, hasY: false });
+  });
+
+  it('ignores cached widths for hidden or non-resizable columns when resolving custom widths', () => {
+    const withFixedActions = [
+      ...columns,
+      {
+        title: 'Operations',
+        dataIndex: 'operations',
+        width: 150,
+        resizable: false
+      }
+    ] as ColumnProps[];
+
+    // Only a hidden column ("hidden_col") and a non-resizable column have cached widths:
+    // elastic "note" should NOT get the 80px custom-width floor, and operations keeps 150px.
+    expect(
+      resolveScroll(
+        { x: true },
+        {
+          columns: withFixedActions,
+          prefixWidth: 40,
+          hasRows: true,
+          columnWidths: { hidden_col: 900, operations: 110 }
+        }
+      )
     ).toEqual({
       hasX: true,
       hasY: false,
-      style: { '--seal-table-scroll-x': '780px' }
+      style: { '--seal-table-scroll-x': '550px' }
     });
+
+    // Without scroll.x or resizable, cached widths solely on hidden columns do not enable scroll-x.
+    expect(
+      resolveScroll(undefined, {
+        columns: withFixedActions,
+        prefixWidth: 40,
+        hasRows: true,
+        columnWidths: { hidden_col: 900, operations: 110 }
+      })
+    ).toEqual({ hasX: false, hasY: false });
   });
 });

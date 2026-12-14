@@ -39,7 +39,7 @@ describe('buildGridTemplate', () => {
     expect(buildGridTemplate([], { hasRows: false })).toBe('');
   });
 
-  it('applies user-resized column widths for both populated and empty tables', () => {
+  it('applies user-resized column widths when rows are present and drops them while empty', () => {
     expect(
       buildGridTemplate(columns, {
         hasRows: true,
@@ -50,8 +50,27 @@ describe('buildGridTemplate', () => {
     expect(
       buildGridTemplate(columns, {
         hasRows: false,
-        columnWidths: { type: 260, note: 320 }
+        columnWidths: { name: 1200, type: 1200, note: 800 }
       })
-    ).toBe('200px 260px 320px minmax(0, 1fr)');
+    ).toBe('200px minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr)');
+  });
+
+  it('ignores cached columnWidths for non-resizable columns', () => {
+    const withFixedActions = [
+      ...columns,
+      {
+        title: 'Operations',
+        dataIndex: 'operations',
+        width: 150,
+        resizable: false
+      }
+    ] as ColumnProps[];
+
+    expect(
+      buildGridTemplate(withFixedActions, {
+        hasRows: true,
+        columnWidths: { operations: 110, type: 260 }
+      })
+    ).toBe('200px 260px minmax(0, 2fr) minmax(80px, 120px) 150px');
   });
 });
