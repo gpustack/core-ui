@@ -43,6 +43,16 @@ const ColumnWrapper: React.FC<ColumnWrapperProps> = ({
   const scroller = React.useRef<any>(null);
   const footerRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
+  const [viewportElement, setViewportElement] =
+    React.useState<HTMLElement | null>(null);
+  const [overlayEvents] = React.useState(() => ({
+    initialized: (osInstance: any) => {
+      setViewportElement(osInstance?.elements?.()?.viewport ?? null);
+    },
+    destroyed: () => {
+      setViewportElement(null);
+    }
+  }));
   const {
     initialize,
     instance,
@@ -55,7 +65,8 @@ const ColumnWrapper: React.FC<ColumnWrapperProps> = ({
       scrollbars: {
         autoHide: 'move'
       }
-    }
+    },
+    events: overlayEvents
   });
 
   React.useEffect(() => {
@@ -77,7 +88,8 @@ const ColumnWrapper: React.FC<ColumnWrapperProps> = ({
         getScrollElementScrollableHeight,
         scrollToBottom,
         scrollToTarget,
-        setSScrollContentPaddingBottom: setContentPaddingBottom
+        setSScrollContentPaddingBottom: setContentPaddingBottom,
+        viewportElement
       }}
     >
       <Wrapper style={{ height: maxHeight || '100%', ...styles.wrapper }}>
