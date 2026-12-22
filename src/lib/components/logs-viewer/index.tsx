@@ -51,6 +51,8 @@ interface LogsViewerProps {
   resetKey?: string | number;
   /** Reopen the request even when its URL and parameters have not changed. */
   reloadKey?: string | number;
+  /** Reports initial reads, streams and user page requests. Page failures
+   * leave the displayed rows in place when this callback handles the error. */
   onRequestError?: (
     error: ChunkRequestError,
     context?: { phase: RequestPhase }
@@ -61,6 +63,8 @@ interface LogsViewerProps {
   onFollowResume?: () => void;
   /** Called once when the current request produces visible log content. */
   onStreamData?: () => void;
+  /** Called after a successful non-follow read confirms the whole log is empty. */
+  onEmptySnapshot?: () => void;
   onStreamEnd?: () => void;
 }
 
@@ -100,7 +104,10 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
   const totalPageRef = useRef<any>(totalPage);
   const isLoadingMoreRef = useRef(false);
   const [currentData, setCurrentPageData] = useState<LogRow[]>([]);
-  const [endedGeneration, setEndedGeneration] = useState<number | null>(null);
+  const [completion, setCompletion] = useState<{
+    generation: number;
+    emptySnapshot?: boolean;
+  } | null>(null);
   const scrollPosRef = useRef<any>({
     pos: 'bottom',
     page: 1
@@ -116,6 +123,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
   // Bumped by every navigation, so a read that lands after another one has
   // taken over the view can tell it has been abandoned.
   const generationRef = useRef(0);
+  const liveFollowRef = useRef(0);
   const dataGenerationRef = useRef(0);
   const pageGenerationRef = useRef(0);
   // Repeated blocked jumps need distinct resets even without a new request.
@@ -130,19 +138,30 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
   } | null>(null);
   const targetRef = useRef(resetKey);
   const retainingRef = useRef(false);
+  const [navigationDisabled, setNavigationDisabled] = useState(false);
+  const retainView = (retain: boolean) => {
+    retainingRef.current = retain;
+    setNavigationDisabled(retain);
+  };
 
   // A previous run cannot grow, and a caller that turned following off does
   // not want a live stream either; both open straight into paged reads.
   const canFollow = params?.follow !== false;
+
+  const finishLoadMore = () => {
+    isLoadingMoreRef.current = false;
+    clearScreen.current = false;
+    if (logListRef.current?.scroller) {
+      logListRef.current.scroller.style['pointer-events'] = 'auto';
+    }
+  };
 
   const cancelSession = () => {
     generationRef.current++;
     chunkRequedtRef.current?.current?.abort?.();
     rangeFetchRef.current?.abort();
     debounceLoading.cancel();
-    if (logListRef.current?.scroller) {
-      logListRef.current.scroller.style['pointer-events'] = 'auto';
-    }
+    finishLoadMore();
     if (measureTimerRef.current) {
       clearTimeout(measureTimerRef.current);
       measureTimerRef.current = null;
@@ -153,7 +172,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     abort() {
       cancelSession();
       // Freeze navigation and legacy scroll loading until startSession runs.
-      retainingRef.current = true;
+      retainView(true);
       pendingPageRef.current = null;
       resetPageInput();
       setLoading(false);
@@ -185,8 +204,36 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     pageGenerationRef.current = 0;
     props.onPageLoaded?.();
   });
-  const reportEnd = useMemoizedFn(() => props.onStreamEnd?.());
+  const finishStream = useMemoizedFn((generation: number) => {
+    if (generation !== generationRef.current) return;
+    if (pageGenerationRef.current === generation) {
+      // No visible batch committed this jump. Stay on the displayed page.
+      pageGenerationRef.current = 0;
+      resetPageInput();
+      if (modeRef.current === 'follow') modeRef.current = 'paged';
+      if (modeRef.current === 'legacy') {
+        loadMoreDone.current = false;
+        finishLoadMore();
+        setLoading(false);
+      }
+    }
+    if (canFollow) props.onStreamEnd?.();
+  });
   const reportData = useMemoizedFn(() => props.onStreamData?.());
+
+  const commitEmptySnapshot = (generation: number) => {
+    pendingPageRef.current = null;
+    pageGenerationRef.current = 0;
+    logsRef.current = [];
+    pageLinesRef.current = [];
+    finishLoadMore();
+    retainView(false);
+    pageRef.current = totalPageRef.current = 1;
+    syncPagination();
+    setCurrentPageData([]);
+    setLoading(false);
+    setCompletion({ generation, emptySnapshot: true });
+  };
 
   const removeBracketsFromLine = (row: string) => {
     return row.startsWith('(…)') ? row.slice(3) : row;
@@ -204,10 +251,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     () =>
       _.debounce(() => {
         setLoading(false);
-        isLoadingMoreRef.current = false;
-        if (logListRef.current?.scroller) {
-          logListRef.current.scroller.style['pointer-events'] = 'auto';
-        }
+        finishLoadMore();
       }, 1000),
     []
   );
@@ -294,6 +338,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
 
   const createChunkConnection = (phase: 'stream' | 'page' = 'stream') => {
     const generation = ++generationRef.current;
+    if (modeRef.current === 'follow') liveFollowRef.current = generation;
     let hasInput = false;
     if (phase === 'page') pageGenerationRef.current = generation;
     chunkRequedtRef.current?.current?.abort?.();
@@ -318,11 +363,15 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
         updateContent(data);
       },
       onRequestError:
-        props.onRequestError || props.onStreamData || props.onPageLoaded
+        modeRef.current === 'follow' ||
+        props.onRequestError ||
+        props.onStreamData ||
+        props.onPageLoaded
           ? (error) => {
               if (generation !== generationRef.current) return;
+              liveFollowRef.current = 0;
               if (!props.onRequestError) {
-                // An inline error for a data-only subscriber is not log data.
+                // An inline error is not log data or evidence of a live stream.
                 dataGenerationRef.current = generation;
                 pageGenerationRef.current = 0;
                 updateContent(`${error.message}\n`);
@@ -332,22 +381,21 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
               // failed connection and overwrite the retained page.
               const loadingPage = pageGenerationRef.current === generation;
               cancelSession();
-              if (loadingPage) {
-                loadMoreDone.current = false;
-                isLoadingMoreRef.current = false;
-                clearScreen.current = false;
-              }
+              if (loadingPage) loadMoreDone.current = false;
               reportError(error, loadingPage ? 'page' : 'stream');
             }
           : undefined,
       onStreamEnd: () => {
         if (generation !== generationRef.current) return;
+        liveFollowRef.current = 0;
         // Even after the first visible rows the worker may have an unfinished
         // last line. Non-following legacy snapshots need the same flush.
         if (hasInput) {
           logParseWorker.current.postMessage({ generation, streamEnd: true });
-        } else if (canFollow) {
-          reportEnd();
+        } else if (!canFollow) {
+          commitEmptySnapshot(generation);
+        } else {
+          finishStream(generation);
         }
       }
     });
@@ -422,8 +470,10 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
       } else {
         syncPagination();
       }
-      setScrollPos([pos, target]);
-      scrollPosRef.current = { pos, page: target };
+      if (!retainingRef.current) {
+        setScrollPos([pos, target]);
+        scrollPosRef.current = { pos, page: target };
+      }
     }
     if (!retainingRef.current) setCurrentPageData(pageLinesRef.current);
     setLoading(false);
@@ -440,6 +490,11 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     pos: ScrollPos,
     phase: 'initial' | 'page'
   ) => {
+    const fromLiveTail =
+      phase === 'page' &&
+      liveFollowRef.current === generationRef.current &&
+      dataGenerationRef.current === generationRef.current &&
+      pageRef.current === totalPageRef.current;
     const generation = ++generationRef.current;
     if (phase === 'page') pageGenerationRef.current = generation;
     pendingPageRef.current = { target, pos };
@@ -451,6 +506,10 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
         return;
       }
       const { text, totalLines } = range;
+      if (!canFollow && !text && totalLines === 0) {
+        commitEmptySnapshot(generation);
+        return;
+      }
       pendingPageRef.current = { target, pos, totalLines };
       // Every page parses from a clean slate, so a `\r` progress bar that
       // redraws across a page boundary renders as separate lines either side
@@ -473,17 +532,21 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
       }
       pendingPageRef.current = null;
       if (
+        fromLiveTail ||
         props.onRequestError ||
         (phase === 'page' && error?.name === 'AbortError')
       ) {
         reportError(ChunkRequestError.from(error), phase);
+        if (fromLiveTail && generationRef.current === generation) {
+          resumeFollow('recovery');
+        }
         return;
       }
       // A page that failed to load says why in its place, as a failed stream
       // does, so the page box and the screen agree on where the view is.
       const message = String(error?.message || error);
       pageRef.current = target;
-      retainingRef.current = false;
+      retainView(false);
       syncPagination();
       ansiStyleRef.current = {};
       pageLinesRef.current = parseLines([message]);
@@ -492,8 +555,8 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     }
   };
 
-  const resumeFollow = (phase: 'stream' | 'page') => {
-    if (phase === 'page') {
+  const resumeFollow = (phase: 'stream' | 'page' | 'recovery') => {
+    if (phase !== 'stream') {
       const generation = generationRef.current;
       props.onFollowResume?.();
       if (generation !== generationRef.current) return;
@@ -510,7 +573,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     // it, and a longer one re-reads history the page controls already reach.
     tail.current = Math.max(Number(defaultTail) || 0, pageSize);
     scrollPosRef.current = { pos: 'bottom', page: totalPageRef.current };
-    createChunkConnection(phase);
+    createChunkConnection(phase === 'page' ? 'page' : 'stream');
   };
 
   /**
@@ -583,9 +646,8 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     const generation = ++generationRef.current;
     const changed = targetRef.current !== resetKey;
     targetRef.current = resetKey;
-    retainingRef.current =
-      !changed && resetKey !== undefined && currentData.length > 0;
-    if (changed) setCurrentPageData([]);
+    retainView(!changed && resetKey !== undefined && currentData.length > 0);
+    if (!retainingRef.current && currentData.length) setCurrentPageData([]);
     setLoading(false);
     modeRef.current = 'paged';
     pageRef.current = totalPageRef.current = 1;
@@ -598,7 +660,6 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     tailBufferRef.current.reset();
     scrollPosRef.current = { pos: 'bottom', page: 1 };
     loadMoreDone.current = false;
-    isLoadingMoreRef.current = false;
     lineCountRef.current = 0;
     tail.current = defaultTail;
 
@@ -624,7 +685,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
       if (props.onRequestError) {
         reportError(failure, 'initial');
       } else {
-        retainingRef.current = false;
+        retainView(false);
         syncPagination();
         setCurrentPageData(parseLines([failure.message]));
       }
@@ -692,6 +753,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
       }
 
       if (isTop && !loadMoreDone.current) {
+        debounceLoading.cancel();
         tail.current = undefined;
         createChunkConnection('page');
         loadMoreDone.current = true;
@@ -733,7 +795,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
       const { result, lines, append, reset, generation } = event.data;
       if (generation !== generationRef.current) return;
       if (event.data.streamEnd) {
-        setEndedGeneration(generation);
+        setCompletion({ generation });
         return;
       }
 
@@ -752,6 +814,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
           reportData();
           if (generation !== generationRef.current) return;
         } else if (
+          modeRef.current === 'follow' ||
           retainingRef.current ||
           (pageGenerationRef.current === generation &&
             modeRef.current !== 'paged')
@@ -760,7 +823,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
         }
       }
       if (retainingRef.current) {
-        retainingRef.current = false;
+        retainView(false);
         syncPagination();
       }
       lineCountRef.current = lines;
@@ -817,7 +880,9 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
       // - reset: worker was reset / screen cleared -> drop everything first
       // - append (line mode): push only the new lines (O(new lines))
       // - otherwise (screen mode): full replace, since rows can be rewritten
-      if (reset) {
+      // A legacy scroll request replays the full log. Its reset may have
+      // arrived on an earlier, invisible batch, before commitPage can run.
+      if (reset || pageGenerationRef.current === generation) {
         logsRef.current = [];
       }
       if (append) {
@@ -874,8 +939,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
     };
   }, []);
 
-  const requestParams =
-    resetKey === undefined ? params : qs.stringify(params || {});
+  const requestParams = qs.stringify(params || {});
   // Invalidate the old callbacks and clear a changed target before paint.
   useLayoutEffect(() => {
     startSession();
@@ -894,8 +958,10 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
   // React may batch the final worker rows and EOF in a single render.
   // Notify the caller only after that render has committed the rows.
   useLayoutEffect(() => {
-    if (endedGeneration === generationRef.current && canFollow) reportEnd();
-  }, [endedGeneration, canFollow, reportEnd]);
+    if (completion?.generation !== generationRef.current) return;
+    if (completion.emptySnapshot) props.onEmptySnapshot?.();
+    else finishStream(completion.generation);
+  }, [completion, finishStream]);
 
   return (
     <div className="logs-viewer-wrap-w2">
@@ -926,6 +992,7 @@ const LogsViewer: React.FC<LogsViewerProps> = forwardRef((props, ref) => {
             >
               <LogsPagination
                 page={page}
+                disabled={navigationDisabled}
                 resetKey={pageResetKey}
                 total={totalPage}
                 pageSize={pageSize}

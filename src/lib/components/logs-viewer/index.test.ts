@@ -151,6 +151,295 @@ describe('LogsViewer request lifecycle', () => {
   });
   const callbacks = () => runtime.setChunkFetch.mock.lastCall![0];
   const visibleTotal = () => container.querySelector('.total')?.textContent;
+  const wheelToTop = async () => {
+    runtime.scrollEventElement.current.scrollTop = 0;
+    await act(async () => {
+      container
+        .querySelector('.logs-wrap')!
+        .dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+    });
+  };
+
+  it.each(['par', '  \n', `${ESC}[31m\n`])(
+    'replaces a legacy tail once after a non-visible first batch %j',
+    async (first) => {
+      await installParserWorker();
+      const onPageLoaded = vi.fn();
+      let full!: ReadableStreamDefaultController<Uint8Array>;
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(new Response(''))
+        .mockResolvedValueOnce(new Response('old\n'.repeat(999)))
+        .mockResolvedValueOnce(
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                full = controller;
+              }
+            })
+          )
+        );
+      await renderViewer(null, { tail: 999, onPageLoaded });
+      await act(async () => vi.advanceTimersByTimeAsync(150));
+      await wheelToTop();
+      expect(vi.mocked(fetch).mock.lastCall![0]).not.toContain('tail=');
+      const send = async (text: string) =>
+        act(async () => {
+          full.enqueue(new TextEncoder().encode(text));
+          await vi.advanceTimersByTimeAsync(150);
+        });
+      await send(first);
+      expect(renderedLines()).toHaveLength(999);
+      expect(onPageLoaded).not.toHaveBeenCalled();
+      await send('tial\n');
+      await send('next\n');
+      expect(renderedLines()).toEqual([
+        first === 'par' ? 'partial' : 'tial',
+        'next'
+      ]);
+      expect(visibleTotal()).toBeUndefined();
+      expect(onPageLoaded).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each([{ url: '/another' }, { params: { worker_id: 2 } }])(
+    'drops the previous unkeyed target before an error for %j',
+    async (change) => {
+      const onRequestError = vi.fn();
+      await renderViewer('2010', { onRequestError });
+      await emit(rows('old'));
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(null, { status: 404 })
+      );
+      await renderViewer(null, { ...change, onRequestError });
+      expect(onRequestError).toHaveBeenCalledTimes(1);
+      expect(renderedLines()).toEqual([]);
+      expect(visibleTotal()).toBeUndefined();
+    }
+  );
+
+  it('discards a pending legacy replay when the target changes', async () => {
+    const props = { onPageLoaded: vi.fn(), onStreamEnd: vi.fn() };
+    await renderViewer(null, props);
+    await emit({ ...rows('old'), lines: 999 });
+    await wheelToTop();
+    const old = callbacks();
+    old.handler('half');
+    const worker = runtime.workers[0]!;
+    const { generation } = worker.postMessage.mock.lastCall[0];
+    await emit({ ...rows(''), result: [] });
+    await renderViewer(null, { ...props, url: '/new' });
+    await emit(rows('new'));
+    old.onStreamEnd();
+    await emit({ ...rows('stale'), generation, reset: false });
+    await emit({ ...rows('continued'), reset: false });
+    expect(renderedLines()).toEqual(['new', 'continued']);
+    expect(props.onPageLoaded).not.toHaveBeenCalled();
+    expect(props.onStreamEnd).not.toHaveBeenCalled();
+  });
+
+  it('releases legacy scroll loading when EOF arrives with only invisible rows', async () => {
+    const props = { onPageLoaded: vi.fn(), onStreamEnd: vi.fn() };
+    await renderViewer(null, props);
+    await emit({ ...rows('old'), lines: 999 });
+    await act(async () => vi.advanceTimersByTime(1000));
+    await wheelToTop();
+    await act(async () => callbacks().handler('  \n'));
+    await emit(rows('  '));
+    callbacks().onStreamEnd();
+    const worker = runtime.workers[0]!;
+    await act(async () =>
+      worker.onmessage({ data: worker.postMessage.mock.lastCall[0] })
+    );
+    expect(renderedLines()).toEqual(['old']);
+    expect(container.querySelector('.loading')).toBeNull();
+    expect(
+      container.querySelector<HTMLElement>('.logs-wrap')!.style.pointerEvents
+    ).not.toBe('none');
+    expect(props.onPageLoaded).not.toHaveBeenCalled();
+    expect(props.onStreamEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reopen equal inline params without resetKey but still honors reloadKey', async () => {
+    await renderViewer('2010', { params: { follow: true } });
+    await emit(rows('visible'));
+    await renderViewer('2010', { params: { follow: true } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(renderedLines()).toEqual(['visible']);
+    await renderViewer('2010', { params: { follow: true }, reloadKey: 1 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(renderedLines()).toEqual([]);
+  });
+
+  it.each(['range', 'legacy'])(
+    'commits a confirmed empty non-follow %s snapshot without scrolling retained rows',
+    async (kind) => {
+      await installParserWorker();
+      const props = {
+        resetKey: 'history',
+        params: { follow: false },
+        onStreamEnd: vi.fn(),
+        onEmptySnapshot: vi.fn(() => renderedLines()),
+        onPageLoaded: vi.fn()
+      };
+      const headers = { 'X-Log-Total-Lines': '2010' };
+      const emptyHeaders =
+        kind === 'range' ? { 'X-Log-Total-Lines': '0' } : undefined;
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(new Response('probe', { headers }))
+        .mockResolvedValueOnce(new Response('history\n', { headers }))
+        .mockResolvedValueOnce(new Response('', { headers: emptyHeaders }))
+        .mockResolvedValueOnce(new Response('', { headers: emptyHeaders }));
+      await renderViewer(null, props);
+      await act(async () => vi.advanceTimersByTimeAsync(150));
+      expect(renderedLines()).toEqual(['history']);
+      expect(visibleTotal()).toBe('/ 3');
+      runtime.updateScrollerPosition.mockClear();
+      await renderViewer(null, { ...props, reloadKey: 1 });
+      expect(renderedLines()).toEqual([]);
+      expect(visibleTotal()).toBeUndefined();
+      expect(runtime.updateScrollerPosition).not.toHaveBeenCalled();
+      expect(props.onEmptySnapshot).toHaveBeenCalledExactlyOnceWith();
+      expect(props.onEmptySnapshot.mock.results[0]!.value).toEqual([]);
+      expect(props.onPageLoaded).not.toHaveBeenCalled();
+      expect(props.onStreamEnd).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not consider an out-of-range page or a failed reload an empty snapshot', async () => {
+    const props = {
+      resetKey: 'history',
+      params: { follow: false },
+      onEmptySnapshot: vi.fn(),
+      onRequestError: vi.fn()
+    };
+    await renderViewer('2010', props);
+    await emit(rows('history'));
+    runtime.updateScrollerPosition.mockClear();
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        new Response('probe', { headers: { 'X-Log-Total-Lines': '2010' } })
+      )
+      .mockResolvedValueOnce(
+        new Response('', { headers: { 'X-Log-Total-Lines': '1' } })
+      )
+      .mockResolvedValueOnce(new Response('', { status: 404 }));
+    await renderViewer(null, { ...props, reloadKey: 1 });
+    expect(renderedLines()).toEqual(['history']);
+    expect(runtime.updateScrollerPosition).not.toHaveBeenCalled();
+    await renderViewer(null, { ...props, reloadKey: 2 });
+    expect(props.onRequestError).toHaveBeenCalledTimes(1);
+    expect(props.onEmptySnapshot).not.toHaveBeenCalled();
+    expect(renderedLines()).toEqual(['history']);
+  });
+
+  it('resumes a live tail exactly once after a failed page, with no retry on a broken replacement stream', async () => {
+    const props = {
+      onPageLoaded: vi.fn(),
+      onFollowResume: vi.fn(),
+      onRequestError: vi.fn()
+    };
+    await renderViewer('2010', props);
+    await emit(rows('live'));
+    const old = callbacks();
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ details: { code: 'example' } }, { status: 404 })
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="common.button.prev"]')!
+        .click()
+    );
+    expect(props.onRequestError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 404, code: 'example' }),
+      { phase: 'page' }
+    );
+    expect(runtime.setChunkFetch).toHaveBeenCalledTimes(2);
+    expect(props.onFollowResume).toHaveBeenCalledTimes(1);
+    expect(props.onPageLoaded).not.toHaveBeenCalled();
+    expect(renderedLines()).toEqual(['live']);
+    await emit({ ...rows(''), result: [] });
+    expect(renderedLines()).toEqual(['live']);
+    old.onStreamEnd();
+    await emit({ ...rows('resumed'), reset: false });
+    await emit({ ...rows('next'), reset: false });
+    expect(renderedLines()).toEqual(['resumed', 'next']);
+    expect(container.querySelector<HTMLInputElement>('.curr')?.value).toBe('3');
+    await act(async () =>
+      callbacks().onRequestError(new Error('disconnected'))
+    );
+    expect(props.onRequestError).toHaveBeenLastCalledWith(expect.any(Error), {
+      phase: 'stream'
+    });
+    expect(runtime.setChunkFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['abort', 'error', 'eof', 'target change'])(
+    'does not restart follow for a failed page after %s',
+    async (reason) => {
+      const ref = { current: null as any };
+      const props = { ref, onRequestError: vi.fn(), onFollowResume: vi.fn() };
+      await renderViewer('2010', props);
+      await emit(rows('live'));
+      if (reason === 'error')
+        await act(async () => callbacks().onRequestError(new Error('lost')));
+      if (reason === 'eof') await act(async () => callbacks().onStreamEnd());
+      let fail!: (error: Error) => void;
+      vi.mocked(fetch).mockReturnValueOnce(
+        new Promise<Response>((_, reject) => {
+          fail = reject;
+        })
+      );
+      await act(async () =>
+        container
+          .querySelector<HTMLButtonElement>(
+            '[aria-label="common.button.prev"]'
+          )!
+          .click()
+      );
+      if (reason === 'abort') act(() => ref.current.abort());
+      if (reason === 'target change')
+        await renderViewer('1', { ...props, url: '/another' });
+      await act(async () => fail(new Error('broken page')));
+      expect(props.onFollowResume).not.toHaveBeenCalled();
+      expect(runtime.setChunkFetch).toHaveBeenCalledTimes(
+        reason === 'target change' ? 2 : 1
+      );
+      if (reason === 'abort' || reason === 'target change')
+        expect(props.onRequestError).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not reopen a failed reader after an unhandled page error for a default caller', async () => {
+    await installParserWorker();
+    let reader!: ReadableStreamDefaultController<Uint8Array>;
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        new Response('probe', { headers: { 'X-Log-Total-Lines': '2010' } })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              reader = controller;
+            }
+          })
+        )
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await renderViewer();
+    await act(async () => {
+      reader.enqueue(new TextEncoder().encode('live\n'));
+      await vi.advanceTimersByTimeAsync(150);
+      reader.error(new TypeError('disconnected'));
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="common.button.prev"]')!
+        .click()
+    );
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
 
   it.each([
     { prefix: '', follow: true, ranged: true },
@@ -781,6 +1070,12 @@ describe('LogsViewer request lifecycle', () => {
     const input = container.querySelector<HTMLInputElement>('.curr')!;
     expect(input.value).toBe('3');
     await renderViewer('2010', { ...props, params: { restart_count: 4 } });
+    expect(input.disabled).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        '[aria-label="common.button.prev"]'
+      )!.disabled
+    ).toBe(true);
     for (const target of ['1', '2']) {
       await jump(input, target);
       expect(input.value).toBe('3');
@@ -791,6 +1086,7 @@ describe('LogsViewer request lifecycle', () => {
     expect(renderedLines()).toEqual(['old third']);
     await emit(rows('new third'));
     expect(renderedLines()).toEqual(['new third']);
+    expect(input.disabled).toBe(false);
     expect(input.value).toBe('3');
     expect(visibleTotal()).toBe('/ 3');
 
@@ -1019,7 +1315,7 @@ describe('LogsViewer request lifecycle', () => {
     expect(vi.mocked(fetch).mock.lastCall![0]).toContain('offset=1000');
   });
 
-  const returnToFollow = async (afterDisconnect = false) => {
+  const returnToFollow = async (afterDisconnect = false, useInput = false) => {
     const ref = { current: null as any };
     const props = {
       ref,
@@ -1054,7 +1350,9 @@ describe('LogsViewer request lifecycle', () => {
     const next = container.querySelector<HTMLButtonElement>(
       '[aria-label="common.button.next"]'
     )!;
-    await act(async () => next.click());
+    if (useInput)
+      await jump(container.querySelector<HTMLInputElement>('.curr')!, '3');
+    else await act(async () => next.click());
     expect(props.onFollowResume).toHaveBeenCalledTimes(1);
     expect(props.onFollowResume.mock.invocationCallOrder[0]).toBeLessThan(
       runtime.setChunkFetch.mock.invocationCallOrder.at(-1)!
@@ -1095,15 +1393,28 @@ describe('LogsViewer request lifecycle', () => {
     }
   );
 
-  it('ends an empty follow snapshot without reporting a page or data', async () => {
-    const { props } = await returnToFollow();
-    callbacks().handler('');
-    callbacks().onStreamEnd();
-    expect(props.onStreamEnd).toHaveBeenCalledTimes(1);
-    expect(props.onStreamData).not.toHaveBeenCalled();
-    expect(props.onPageLoaded).toHaveBeenCalledTimes(1);
-    expect(renderedLines()).toEqual(['second']);
-  });
+  it.each(['', `${ESC}[31m \n`])(
+    'rolls back an empty follow jump after EOF for %j',
+    async (input) => {
+      const { props } = await returnToFollow(false, true);
+      callbacks().handler(input);
+      if (input) await emit(rows(input.trimEnd()));
+      await act(async () => callbacks().onStreamEnd());
+      if (input) {
+        const worker = runtime.workers[0]!;
+        await act(async () =>
+          worker.onmessage({ data: worker.postMessage.mock.lastCall[0] })
+        );
+      }
+      expect(props.onStreamEnd).toHaveBeenCalledTimes(1);
+      expect(props.onStreamData).not.toHaveBeenCalled();
+      expect(props.onPageLoaded).toHaveBeenCalledTimes(1);
+      expect(renderedLines()).toEqual(['second']);
+      expect(container.querySelector<HTMLInputElement>('.curr')?.value).toBe(
+        '2'
+      );
+    }
+  );
 
   it('ignores queued data and end from an aborted follow resume', async () => {
     const { props } = await returnToFollow();
