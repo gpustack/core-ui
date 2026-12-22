@@ -3,6 +3,7 @@
 import { act, createElement, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChunkRequestError } from './index';
 import useChunkFetch from './use-chunk-fetch';
 
 vi.mock('./useCoreUIContext', () => ({
@@ -40,6 +41,21 @@ const callbacks = () => ({
 });
 
 describe('useChunkFetch lifecycle', () => {
+  it('exports the error constructor used by the request callbacks', async () => {
+    const config = callbacks();
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('private URL'));
+    await act(async () => {
+      request(config);
+    });
+    expect(config.onRequestError.mock.calls[0]![0]).toBeInstanceOf(
+      ChunkRequestError
+    );
+    expect(new ChunkRequestError('missing', 404, 'example')).toMatchObject({
+      status: 404,
+      code: 'example',
+      isNetworkError: false
+    });
+  });
   it.each([404, 502, 504])(
     'reports HTTP %i with the structured code only through onRequestError',
     async (status) => {

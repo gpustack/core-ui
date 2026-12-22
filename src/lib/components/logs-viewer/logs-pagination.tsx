@@ -11,6 +11,7 @@ import './styles/pagination.less';
 
 interface LogsPaginationProps {
   page: number;
+  disabled?: boolean;
   resetKey?: number;
   total: number;
   pageSize?: number;
@@ -24,6 +25,7 @@ interface LogsPaginationProps {
 const LogsPagination: React.FC<LogsPaginationProps> = (props) => {
   const {
     page,
+    disabled,
     resetKey,
     total,
     pageSize,
@@ -88,6 +90,7 @@ const LogsPagination: React.FC<LogsPaginationProps> = (props) => {
             placement="left"
           >
             <Button
+              disabled={disabled}
               onClick={onToFirst}
               type="text"
               shape="circle"
@@ -107,6 +110,7 @@ const LogsPagination: React.FC<LogsPaginationProps> = (props) => {
             )}
           >
             <Button
+              disabled={disabled}
               onClick={handleOnPrev}
               type="text"
               shape="circle"
@@ -121,6 +125,7 @@ const LogsPagination: React.FC<LogsPaginationProps> = (props) => {
       <span className="pages">
         <Tooltip placement="left" title={jumpLabel}>
           <input
+            disabled={disabled}
             className="curr"
             value={draft}
             inputMode="numeric"
@@ -153,6 +158,7 @@ const LogsPagination: React.FC<LogsPaginationProps> = (props) => {
             )}
           >
             <Button
+              disabled={disabled}
               onClick={handleOnNext}
               type="text"
               shape="circle"
@@ -167,6 +173,7 @@ const LogsPagination: React.FC<LogsPaginationProps> = (props) => {
             placement="left"
           >
             <Button
+              disabled={disabled}
               onClick={onBackend}
               type="text"
               shape="circle"
