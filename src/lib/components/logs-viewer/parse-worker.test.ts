@@ -35,6 +35,63 @@ async function drain() {
 }
 
 describe('AnsiParser reset', () => {
+  it.each([
+    { chunks: ['tail'], rows: ['tail'] },
+    { chunks: ['first\n', 'ta', 'il'], rows: ['first', 'tail'] },
+    { chunks: ['first\r', '\nlast\r\n'], rows: ['first', 'last'] },
+    { chunks: ['\n', '  '], rows: ['', '  '] },
+    { chunks: [''], rows: [] }
+  ])(
+    'flushes the pending line exactly once before EOF for $chunks',
+    async ({ chunks, rows }) => {
+      const parser = new AnsiParser();
+      const messages: any[] = [];
+      parser.onMessage = (message) => messages.push(message);
+      for (const chunk of chunks) parser.enqueueData(chunk, false, 1);
+      parser.enqueueEnd({ streamEnd: true, generation: 1 });
+      await drain();
+      expect(messages.pop()).toEqual({ streamEnd: true, generation: 1 });
+      expect(messages.flatMap(({ result }) => result)).toEqual(rows);
+      if (rows.length) {
+        expect(messages.at(-1)).toMatchObject({
+          generation: 1,
+          append: true,
+          lines: rows.length
+        });
+      }
+    }
+  );
+
+  it('does not turn incomplete download control sequences into log lines', async () => {
+    const parser = new AnsiParser();
+    parser.setIsDownloading(true);
+    const messages: any[] = [];
+    parser.onMessage = (message) => messages.push(message);
+    parser.enqueueData(`file 50%${ESC}[1;`, true, 1);
+    parser.enqueueEnd({ streamEnd: true, generation: 1 });
+    await drain();
+    expect(messages).toEqual([
+      expect.objectContaining({ result: ['file 50%'], append: false }),
+      { streamEnd: true, generation: 1 }
+    ]);
+  });
+
+  it('emits snapshot end after queued rows and before the next generation', async () => {
+    const parser = new AnsiParser();
+    const messages: any[] = [];
+    parser.onMessage = (message) => messages.push(message);
+    parser.enqueueData('', true, 1);
+    parser.enqueueData('snapshot\n', false, 1);
+    parser.enqueueEnd({ streamEnd: true, generation: 1 });
+    parser.enqueueData('next\n', true, 2);
+    await drain();
+    expect(messages).toEqual([
+      expect.objectContaining({ result: ['snapshot'], generation: 1 }),
+      { streamEnd: true, generation: 1 },
+      expect.objectContaining({ result: ['next'], generation: 2 })
+    ]);
+  });
+
   it('starts over where the reset was queued, not when it arrived', async () => {
     // Output still waiting to be parsed stays on its own side of a reset:
     // neither its lines nor its unfinished last line carry into what follows.
@@ -42,12 +99,13 @@ describe('AnsiParser reset', () => {
     const messages: any[] = [];
     parser.onMessage = (msg) => messages.push(msg);
 
-    parser.enqueueData('old-1\n');
-    parser.enqueueData('old-2\nold-par');
-    parser.enqueueData('new-1\nnew-2\n', true);
+    parser.enqueueData('old-1\n', false, 1);
+    parser.enqueueData('old-2\nold-par', false, 1);
+    parser.enqueueData('new-1\nnew-2\n', true, 2);
     await drain();
 
     const last = messages[messages.length - 1];
+    expect(messages.map((message) => message.generation)).toEqual([1, 1, 2]);
     expect(last.reset).toBe(true);
     expect(last.result).toEqual(['new-1', 'new-2']);
   });

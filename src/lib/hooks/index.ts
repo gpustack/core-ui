@@ -1,3 +1,4 @@
+export type { ChunkRequestError } from './chunk-request-error';
 export { default as useActions } from './use-actions';
 export { default as useAddImage } from './use-add-image';
 export { default as useAppUtils } from './use-app-utils';

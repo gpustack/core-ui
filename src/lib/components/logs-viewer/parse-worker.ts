@@ -8,8 +8,14 @@ const removeBracketsFromLine = (row: string) => {
   return row.startsWith('(…)') ? row.slice(3) : row;
 };
 
+interface StreamEnd {
+  streamEnd: true;
+  generation: number;
+}
+
 interface MessageProps {
   inputStr: string;
+  generation?: number;
   reset?: boolean;
   page?: number;
   isComplete?: boolean;
@@ -29,7 +35,10 @@ export class AnsiParser {
   private rawDataRows: number = 0;
   private uid: number = 0;
   private isProcessing: boolean = false;
-  private taskQueue: { input: string; reset: boolean }[] = [];
+  private taskQueue: (
+    | StreamEnd
+    | { input: string; reset: boolean; generation?: number }
+  )[] = [];
   private page: number = 1;
   private progress: number = 0;
   private percent: number = 0;
@@ -266,15 +275,22 @@ export class AnsiParser {
 
     while (this.taskQueue.length > 0) {
       const task = this.taskQueue.shift()!;
+      const end = 'streamEnd' in task;
+      // Only line mode holds back an unfinished row. In download mode the
+      // screen is already visible and the remainder is a partial control.
+      if (end && (this.isDownloading || !this.reminder)) {
+        this.emit(task);
+        continue;
+      }
       // A reset takes effect where it was queued: output queued before it is
       // still parsed, and emitted, on the state it arrived with.
-      if (task.reset) {
+      if (!end && task.reset) {
         this.reset();
       }
       // Prepend the carried-over remainder for both paths: in line mode it is
       // the trailing partial line, in download mode it is a partial ANSI
       // control sequence that was split across the chunk boundary.
-      const input = this.reminder + task.input;
+      const input = this.reminder + (end ? '\n' : task.input);
       // Clear immediately on consumption: if processing throws below, the stale
       // remainder must not be prepended again to the next chunk.
       this.reminder = '';
@@ -291,6 +307,7 @@ export class AnsiParser {
             // batch's new lines; screen mode (processInput) can rewrite earlier
             // rows, so it still emits the full screen for a full replace.
             this.emit({
+              generation: task.generation,
               result: result.data,
               lines: result.lines,
               append: !this.isDownloading,
@@ -309,6 +326,7 @@ export class AnsiParser {
         }
       }
 
+      if (end) this.emit(task);
       await new Promise((resolve) => {
         setTimeout(resolve, 0);
       });
@@ -327,8 +345,13 @@ export class AnsiParser {
     }
   }
 
-  public enqueueData(input: string, reset: boolean = false): void {
-    this.taskQueue.push({ input, reset });
+  public enqueueEnd(end: StreamEnd) {
+    this.taskQueue.push(end);
+    this.processQueue();
+  }
+
+  public enqueueData(input: string, reset = false, generation?: number): void {
+    this.taskQueue.push({ input, reset, generation });
     if (!this.isProcessing) {
       this.processQueue();
     }
@@ -343,9 +366,14 @@ if (
 ) {
   const parser = new AnsiParser();
 
-  self.onmessage = function (event: MessageEvent<MessageProps>) {
+  self.onmessage = function (event: MessageEvent<MessageProps | StreamEnd>) {
+    if ('streamEnd' in event.data) {
+      parser.enqueueEnd(event.data);
+      return;
+    }
     const {
       inputStr,
+      generation,
       reset,
       page,
       isComplete = false,
@@ -359,7 +387,7 @@ if (
     parser.setIsCompelete(isComplete);
     parser.setChunked(chunked);
     parser.setPercent(percent);
-    parser.enqueueData(inputStr, reset);
+    parser.enqueueData(inputStr, reset, generation);
   };
 
   self.onerror = function (event) {

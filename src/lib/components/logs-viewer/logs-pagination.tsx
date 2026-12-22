@@ -11,6 +11,7 @@ import './styles/pagination.less';
 
 interface LogsPaginationProps {
   page: number;
+  resetKey?: number;
   total: number;
   pageSize?: number;
   onPrev?: () => void;
@@ -23,6 +24,7 @@ interface LogsPaginationProps {
 const LogsPagination: React.FC<LogsPaginationProps> = (props) => {
   const {
     page,
+    resetKey,
     total,
     pageSize,
     onNext,
@@ -41,14 +43,13 @@ const LogsPagination: React.FC<LogsPaginationProps> = (props) => {
   // Never while it is being typed into -- a followed log moves the page under
   // the cursor every time output arrives, which would eat the digits.
   //
-  // Movement is the only trigger: leaving the box does not read the page back,
-  // because a jump leaves it while the read it asked for is still in the air,
-  // and the page on screen is the one being navigated away from.
+  // A failed jump also restores the displayed number even though the page
+  // itself did not change. Keep the requested number while it is in flight.
   useEffect(() => {
     if (!typing) {
       setDraft(String(page));
     }
-  }, [page]);
+  }, [page, resetKey]);
 
   const handleOnPrev = () => {
     onPrev?.();

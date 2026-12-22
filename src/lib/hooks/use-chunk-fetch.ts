@@ -3,6 +3,7 @@ import { throttle } from 'lodash';
 import qs from 'query-string';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { convertFileSize } from '../../lib/utils';
+import { ChunkRequestError } from './chunk-request-error';
 import useCoreUIContext from './useCoreUIContext';
 
 export interface HandlerOptions {
@@ -17,6 +18,8 @@ interface RequestConfig {
   url: string;
   handler: HandlerFunction;
   errorHandler?: (error: any) => void;
+  onRequestError?: (error: ChunkRequestError) => void;
+  onStreamEnd?: () => void;
   beforeReconnect?: () => void;
   params?: object;
   watch?: boolean;
@@ -149,6 +152,7 @@ const useSetChunkFetch = () => {
   const readTextEventStreamData = async (
     response: Response,
     callback: HandlerFunction,
+    signal: AbortSignal,
     delay = 100
   ) => {
     const reader =
@@ -158,7 +162,9 @@ const useSetChunkFetch = () => {
 
     const bufferManager = new BufferManager({
       contentLength,
-      callback
+      callback: (data, options) => {
+        if (!signal.aborted) callback(data, options);
+      }
     });
 
     const throttledCallback = throttle(async () => {
@@ -169,6 +175,7 @@ const useSetChunkFetch = () => {
     try {
       while (true) {
         const { done, value } = await reader.read();
+        if (signal.aborted) return;
 
         try {
           const chunk = decoder.decode(value, { stream: true });
@@ -202,6 +209,8 @@ const useSetChunkFetch = () => {
     url,
     handler,
     errorHandler,
+    onRequestError,
+    onStreamEnd,
     watch,
     watchable = true,
     params = {}
@@ -209,7 +218,9 @@ const useSetChunkFetch = () => {
     axiosToken.current?.abort?.();
     throttledRef.current?.cancel?.();
     throttledRef.current = null;
-    axiosToken.current = new AbortController();
+    const controller = new AbortController();
+    axiosToken.current = controller;
+    const { signal } = controller;
     try {
       const response = await fetch(
         `${apiBaseUrl}${url}?${qs.stringify({
@@ -222,13 +233,17 @@ const useSetChunkFetch = () => {
           headers: {
             'Content-Type': 'application/octet-stream'
           },
-          signal: axiosToken.current.signal
+          signal
         }
       );
 
+      if (signal.aborted) return;
       if (!response.ok) {
+        if (onRequestError) {
+          throw await ChunkRequestError.fromResponse(response);
+        }
         const error = await parseErrorResponse(response);
-        console.log('error================> 2', error, response);
+        if (signal.aborted) return;
         if (errorHandler) {
           errorHandler(error);
         } else {
@@ -241,22 +256,26 @@ const useSetChunkFetch = () => {
         return;
       }
 
-      await readTextEventStreamData(response, handler);
-    } catch (error: any) {
-      console.log('errror==============>', error);
-      if (error?.name === 'AbortError') {
-        return axiosToken.current;
+      if (response.body) {
+        await readTextEventStreamData(response, handler, signal);
       }
-      console.error('Chunk request error:', error);
-      if (errorHandler) {
+    } catch (error: any) {
+      // A reader can reject with AbortError even when the caller did not
+      // cancel. Only our signal identifies a cancelled controlled request.
+      if (signal.aborted || (!onRequestError && error?.name === 'AbortError'))
+        return;
+      if (onRequestError) {
+        onRequestError(ChunkRequestError.from(error));
+      } else if (errorHandler) {
         errorHandler(error);
       } else {
         const msg = extractErrorMessage(error, 'Network request failed');
         handler(appendNewline(msg));
       }
+      return;
     }
 
-    return axiosToken.current;
+    if (!signal.aborted) onStreamEnd?.();
   };
 
   const setChunkFetch = useMemoizedFn((config: RequestConfig) => {
