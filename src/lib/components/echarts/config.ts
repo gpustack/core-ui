@@ -20,7 +20,7 @@ export default function useChartConfig() {
   const chartColorMap = useMemo(() => {
     return {
       titleColor: token.colorText,
-      splitLineColor: token.colorBorder,
+      splitLineColor: token.colorSplit,
       tickLineColor: token.colorSplit,
       axislabelColor: token.colorTextTertiary,
       colorSecondary: token.colorTextSecondary,
@@ -46,14 +46,23 @@ export default function useChartConfig() {
       gaugeSplitLineColor2: isDarkTheme
         ? 'rgba(255,255,255,.5)'
         : 'rgba(255, 255, 255, 1)',
-      colorBgContainerHover: isDarkTheme ? '#424242' : '#fff'
+      colorBgContainerHover: token.colorBgElevated,
+      tooltipBorderColor: isDarkTheme
+        ? 'rgba(255, 255, 255, 0.12)'
+        : 'transparent'
     };
-  }, [uiTheme, isDarkTheme]);
+  }, [uiTheme, isDarkTheme, token]);
 
   const tooltip = {
     trigger: 'axis',
     backgroundColor: chartColorMap.colorBgContainerHover,
-    borderColor: 'transparent',
+    borderWidth: isDarkTheme ? 1 : 0,
+    borderColor: chartColorMap.tooltipBorderColor,
+    // Override ECharts' hardcoded `rgba(0, 0, 0, 0.2) 1px 2px 10px` shadow and
+    // 4px radius so chart tooltips match the host theme's overlay elevation.
+    extraCssText: isDarkTheme
+      ? 'border: 1px solid var(--color-border-overlay, rgba(255, 255, 255, 0.12)); background-clip: border-box; box-shadow: var(--ant-box-shadow-secondary); border-radius: var(--ant-border-radius-lg);'
+      : 'box-shadow: var(--ant-box-shadow-secondary); border-radius: var(--ant-border-radius-lg);',
     // Returns raw HTML that ECharts renders via innerHTML, so every
     // interpolated value goes through escapeHtml.
     formatter(params: any, callback?: (val: any) => any) {
@@ -102,7 +111,7 @@ export default function useChartConfig() {
   const xAxis = {
     type: 'category',
     axisTick: {
-      show: true,
+      show: false,
       lineStyle: {
         color: chartColorMap.tickLineColor
       }

@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  height: 50px;
+  height: var(--seal-table-header-height, 44px);
   padding-inline: var(--ant-table-cell-padding-inline);
   color: var(--color-text-table-header);
 
@@ -60,6 +60,15 @@
     &-active::after {
       height: 70%;
       background-color: var(--ant-color-primary);
+    }
+  }
+
+  // Keep the trailing column's resize hitbox inside the table bounds so it
+  // does not poke 4px past the right edge and trigger a phantom horizontal
+  // scrollbar on read-only tables whose last column is resizable.
+  &.table-header-last {
+    .seal-table-resize-handle {
+      inset-inline-end: 0;
     }
   }
 

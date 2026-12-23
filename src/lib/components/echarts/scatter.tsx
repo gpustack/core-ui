@@ -12,7 +12,13 @@ const Scatter: React.FC<
     yMax?: number;
   }
 > = (props) => {
-  const { grid, title: titleConfig, isDark, chartColorMap } = useChartConfig();
+  const {
+    grid,
+    title: titleConfig,
+    tooltip,
+    isDark,
+    chartColorMap
+  } = useChartConfig();
   const {
     seriesData,
     xAxisData,
@@ -185,10 +191,8 @@ const Scatter: React.FC<
     return {
       ...options,
       tooltip: {
+        ...tooltip,
         trigger: 'item',
-        borderWidth: 0,
-        backgroundColor: chartColorMap.colorBgContainerHover,
-        borderColor: 'transparent',
         formatter(params: any, callback?: (val: any) => any) {
           const dataList = findOverlappingPoints(seriseDataList, params.data);
           let result = '';

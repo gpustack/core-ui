@@ -1,5 +1,11 @@
 import { PlusOutlined } from '@ant-design/icons';
-import { Button, Empty, type EmptyProps, Typography } from 'antd';
+import {
+  Button,
+  ConfigProvider,
+  Empty,
+  type EmptyProps,
+  Typography
+} from 'antd';
 import _ from 'lodash';
 import React, { useMemo } from 'react';
 import styled from 'styled-components';
@@ -54,6 +60,12 @@ const SimpleImageWrapper = styled.div`
   justify-content: center;
   align-items: center;
 `;
+
+const NO_RESULT_BUTTON_THEME = {
+  token: {
+    controlHeightLG: 36
+  }
+};
 
 const Description = styled.div`
   display: flex;
@@ -141,12 +153,14 @@ const NoResult: React.FC<
     // worse: blue-on-container is 3.91:1 light / 3.32:1 dark, which keeps the
     // AA failure in a new outfit.
     return (
-      <Button
-        icon={buttonIcon === undefined ? <PlusOutlined /> : buttonIcon}
-        onClick={onClick}
-      >
-        {buttonText}
-      </Button>
+      <ConfigProvider theme={NO_RESULT_BUTTON_THEME}>
+        <Button
+          icon={buttonIcon === undefined ? <PlusOutlined /> : buttonIcon}
+          onClick={onClick}
+        >
+          {buttonText}
+        </Button>
+      </ConfigProvider>
     );
   };
 

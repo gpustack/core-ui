@@ -7,7 +7,7 @@ import {
   SyncOutlined
 } from '@ant-design/icons';
 import type { ButtonProps, InputProps, SelectProps, SpaceProps } from 'antd';
-import { Button, Input, Space } from 'antd';
+import { Button, ConfigProvider, Input, Space } from 'antd';
 import classNames from 'classnames';
 import React, { useMemo } from 'react';
 import DropDownActions from '../../../lib/components/drop-down-actions';
@@ -79,6 +79,12 @@ export const FiltersButton = ({
   );
 };
 
+const PAGE_TOOLS_THEME = {
+  token: {
+    controlHeightLG: 36
+  }
+};
+
 const PageTools: React.FC<PageToolsProps> = (props) => {
   const {
     left,
@@ -101,23 +107,34 @@ const PageTools: React.FC<PageToolsProps> = (props) => {
   }, [marginBottom, marginTop, pageStyle]);
 
   return (
-    <div
-      className={classNames(pageToolsCss['page-tools'], customClassNames?.root)}
-      style={{ ...newStyle, ...styles?.root }}
-    >
+    <ConfigProvider theme={PAGE_TOOLS_THEME}>
       <div
-        className={classNames(pageToolsCss.left, customClassNames?.left)}
-        style={styles?.left}
+        className={classNames(
+          pageToolsCss['page-tools'],
+          customClassNames?.root
+        )}
+        style={
+          {
+            '--ant-control-height-lg': '36px',
+            ...newStyle,
+            ...styles?.root
+          } as React.CSSProperties
+        }
       >
-        {left}
+        <div
+          className={classNames(pageToolsCss.left, customClassNames?.left)}
+          style={styles?.left}
+        >
+          {left}
+        </div>
+        <div
+          className={classNames(pageToolsCss.right, customClassNames?.right)}
+          style={styles?.right}
+        >
+          {right}
+        </div>
       </div>
-      <div
-        className={classNames(pageToolsCss.right, customClassNames?.right)}
-        style={styles?.right}
-      >
-        {right}
-      </div>
-    </div>
+    </ConfigProvider>
   );
 };
 
@@ -273,7 +290,7 @@ export const FilterBar: React.FC<FilterBarProps> = (props) => {
       return null;
     }
     return (
-      <Space size={16}>
+      <Space size={12}>
         {handleClickPrimary ? (
           actionType === 'dropdown' ? (
             <DropDownActions

@@ -2,14 +2,14 @@
   position: relative;
   display: flex;
   align-items: center;
-  // Was a literal 54px against a 68px parent row, so expanding a cluster
-  // dropped a set of rows on a different vertical rhythm into the table. Both
-  // now derive from one token.
-  height: var(--seal-table-child-row-height, 54px);
+  // Derives from the parent row token so expanded rows stay on one vertical
+  // rhythm with the 52px default parent row.
+  height: var(--seal-table-child-row-height, 44px);
   // Was `var(--border-radius-mdium)` — a typo for `medium`, and no such token
   // exists in either package, so the declaration was invalid and the radius
   // silently resolved to 0.
   border-radius: var(--border-radius-lg);
+  font-variant-numeric: tabular-nums;
   transition: all 0.2s ease;
 
   &:hover {

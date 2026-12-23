@@ -5,6 +5,7 @@ import { WrapperContext } from './use-column-wrapper-context';
 
 const Wrapper = styled.div`
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -14,6 +15,7 @@ const Wrapper = styled.div`
 
 const ContentWrapper = styled.div`
   flex: 1;
+  min-height: 0;
   position: relative;
   overflow-y: auto;
 `;

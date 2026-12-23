@@ -150,7 +150,7 @@ const SelectWrapper = styled.div`
         }
       }
       &.seal-cascader-small {
-        height: 40px;
+        height: var(--ant-control-height-lg, 40px);
       }
 
       .ant-select-input {
@@ -196,12 +196,12 @@ const SelectWrapper = styled.div`
       }
     }
     &.seal-cascader-wrapper-small {
-      height: 40px;
+      height: var(--ant-control-height-lg, 40px);
       .cascader-popup-wrapper {
-        top: 39px !important;
+        top: calc(var(--ant-control-height-lg, 40px) - 1px) !important;
       }
       .ant-select-input {
-        height: 36px !important;
+        height: calc(var(--ant-control-height-lg, 40px) - 4px) !important;
       }
       .ant-select {
         padding-inline: 12px !important;

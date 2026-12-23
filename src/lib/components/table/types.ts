@@ -63,6 +63,8 @@ export interface ColumnProps {
    * Useful when `title` is abbreviated or contains complex JSX (icons/tooltips/subtitles).
    */
   settingTitle?: React.ReactNode;
+  /** Render cell values in monospace (`--ant-font-family-code`) with tabular numerals. */
+  mono?: boolean;
   [key: string]: any;
 }
 
@@ -218,6 +220,12 @@ export interface TableProps {
   columnSettings?: boolean | TableColumnSettingsConfig;
   /** Enable the leading row number (`No.`) column. Defaults to `Boolean(tableName)`. */
   showRowNumber?: boolean;
+  /**
+   * Portal pagination into the layout-owned footer slot (`HeaderSlotContext.footerEl`)
+   * when mounted visibly inside the main page content area. Defaults to `true`.
+   * Set to `false` to keep pagination rendered inline below the table.
+   */
+  stickyPagination?: boolean;
 }
 
 export interface RowContextProps {

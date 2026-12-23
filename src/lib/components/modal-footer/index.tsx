@@ -66,7 +66,7 @@ const ModalFooter: React.FC<ModalFooterProps> = ({
         {showCancelBtn && (
           <Button
             onClick={onCancel}
-            style={{ width: '88px' }}
+            style={{ minWidth: '88px' }}
             {...cancelBtnProps}
           >
             {cancelText || intl.formatMessage({ id: 'common.button.cancel' })}
@@ -77,7 +77,7 @@ const ModalFooter: React.FC<ModalFooterProps> = ({
           <Button
             type="primary"
             onClick={onOk}
-            style={{ width: '88px' }}
+            style={{ minWidth: '88px' }}
             loading={loading}
             htmlType={htmlType}
             {...okBtnProps}
