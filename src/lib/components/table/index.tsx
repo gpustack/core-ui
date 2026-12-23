@@ -1,14 +1,17 @@
-import { Pagination, Spin, theme, type PaginationProps } from 'antd';
+import { Spin, theme, type PaginationProps } from 'antd';
 import classNames from 'classnames';
 import _ from 'lodash';
 import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Header from './components/header';
 import HeaderPrefix from './components/header-prefix';
+import TablePagination from './components/pagination';
 import RowChildren from './components/row-children';
 import TableBody from './components/table-body';
 import TableColumnSettings from './components/table-column-settings';
 import { buildGridTemplate } from './grid-template';
 import useColumnResize from './hooks/use-column-resize';
+import { useStickyPagination } from './hooks/use-sticky-pagination';
 import useTablePreferences from './hooks/use-table-preferences';
 import { computeRowNumber } from './preferences';
 import { resolveScroll } from './scroll';
@@ -59,11 +62,18 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
     tableName,
     resizable,
     columnSettings,
-    showRowNumber
+    showRowNumber,
+    stickyPagination = true
   } = props;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isScrolledX, setIsScrolledX] = useState(false);
+  const { hidden: paginationHidden, portalTarget: paginationPortalTarget } =
+    useStickyPagination({
+      containerRef,
+      enabled: stickyPagination,
+      pagination
+    });
   const { handleOnTableSort, sorterList } = useSorter({
     onTableSort,
     columns
@@ -380,6 +390,21 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
     }
   };
 
+  const paginationNode =
+    pagination && !paginationHidden ? (
+      <div
+        className={classNames('pagination-wrapper', {
+          'pagination-wrapper-sticky': Boolean(paginationPortalTarget)
+        })}
+      >
+        <TablePagination
+          {...pagination}
+          onChange={handlePageChange}
+          onShowSizeChange={handlePageSizeChange}
+        ></TablePagination>
+      </div>
+    ) : null;
+
   return (
     <div style={wrapperStyle}>
       <div
@@ -399,15 +424,10 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
           headerAndBody
         )}
       </div>
-      {pagination && (
-        <div className="pagination-wrapper">
-          <Pagination
-            {...pagination}
-            onChange={handlePageChange}
-            onShowSizeChange={handlePageSizeChange}
-          ></Pagination>
-        </div>
-      )}
+      {paginationNode &&
+        (paginationPortalTarget
+          ? createPortal(paginationNode, paginationPortalTarget)
+          : paginationNode)}
     </div>
   );
 };

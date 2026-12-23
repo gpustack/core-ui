@@ -103,7 +103,8 @@ export {
   HeaderLeft,
   HeaderRight,
   HeaderSlotContext,
-  usePageContentStyle
+  usePageContentStyle,
+  type HeaderSlotContextValue
 } from './page-container';
 export { FilterBar, FiltersButton, default as PageTools } from './page-tools';
 export type {

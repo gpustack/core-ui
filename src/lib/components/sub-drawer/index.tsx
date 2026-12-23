@@ -19,6 +19,11 @@ export type SubDrawerProps = {
   className?: string;
   style?: React.CSSProperties;
   maskClosable?: boolean;
+  /**
+   * Renders the sub-drawer as a floating surface inset 8px from viewport edges.
+   * Defaults to true; set to false for a flush docked sub-drawer.
+   */
+  floating?: boolean;
   getContainer: () => HTMLElement | null | undefined;
   styles?: {
     mask?: React.CSSProperties;
@@ -29,6 +34,8 @@ export type SubDrawerProps = {
     container?: React.CSSProperties;
   };
 };
+
+const DEFAULT_FLOATING = true;
 
 const SubDrawer: React.FC<SubDrawerProps> = ({
   title,
@@ -42,6 +49,7 @@ const SubDrawer: React.FC<SubDrawerProps> = ({
   className,
   style,
   maskClosable = false,
+  floating = DEFAULT_FLOATING,
   styles,
   getContainer
 }) => {
@@ -103,6 +111,7 @@ const SubDrawer: React.FC<SubDrawerProps> = ({
       <div
         className={classNames(
           overlayStyles.overlay,
+          floating && overlayStyles.overlayFloating,
           active && overlayStyles.overlayOpen,
           className
         )}
