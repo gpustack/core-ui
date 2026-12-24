@@ -22,12 +22,14 @@ const ScrollerModal = (
   const { initialize, destroyInstance, scrollToBottom } = useOverlayScroller();
 
   React.useEffect(() => {
-    if (props.open) {
-      saveScrollHeight();
-    } else {
-      restoreScrollHeight();
+    if (!props.open) {
+      return;
     }
-  }, [props.open]);
+    saveScrollHeight();
+    return () => {
+      restoreScrollHeight();
+    };
+  }, [props.open, saveScrollHeight, restoreScrollHeight]);
 
   // init scroller, delay to ensure modal is fully open
   React.useEffect(() => {
