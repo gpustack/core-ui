@@ -158,6 +158,10 @@ export {
   type ExpandedRowCellProps,
   type ExpandedRowGridProps
 } from './table/components/expanded-row-grid';
+export {
+  default as TablePagination,
+  type TablePaginationProps
+} from './table/components/pagination';
 export { default as RowChildren } from './table/components/row-children';
 export { default as TableProvider } from './table/table-provider';
 export { default as TableRowProvider } from './table/table-row-provider';

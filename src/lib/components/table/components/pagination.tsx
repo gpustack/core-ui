@@ -1,8 +1,20 @@
 import { Pagination, type PaginationProps } from 'antd';
-import { useMemo } from 'react';
+import classNames from 'classnames';
+import React, { useMemo } from 'react';
 import { useIntl } from '../../../hooks/useIntl';
+import { isPaginationHidden } from '../hooks/use-sticky-pagination';
+import '../styles/pagination.less';
 
-const PaginationComponent: React.FC<PaginationProps> = (props) => {
+export interface TablePaginationProps extends PaginationProps {
+  /**
+   * Removes vertical margin and spans full width (`pagination-wrapper-sticky`),
+   * matching sticky page footers and drawer footers.
+   */
+  sticky?: boolean;
+}
+
+const TablePagination: React.FC<TablePaginationProps> = (props) => {
+  const { sticky = false, className, style, ...paginationProps } = props;
   const intl = useIntl();
 
   const defaultShowTotal = useMemo<PaginationProps['showTotal']>(
@@ -26,9 +38,29 @@ const PaginationComponent: React.FC<PaginationProps> = (props) => {
     [intl]
   );
 
-  const showTotal = 'showTotal' in props ? props.showTotal : defaultShowTotal;
+  if (isPaginationHidden(paginationProps)) {
+    return null;
+  }
 
-  return <Pagination {...props} showTotal={showTotal} />;
+  const showTotal =
+    'showTotal' in paginationProps
+      ? paginationProps.showTotal
+      : defaultShowTotal;
+
+  return (
+    <div
+      className={classNames(
+        'pagination-wrapper',
+        {
+          'pagination-wrapper-sticky': sticky
+        },
+        className
+      )}
+      style={style}
+    >
+      <Pagination {...paginationProps} showTotal={showTotal} />
+    </div>
+  );
 };
 
-export default PaginationComponent;
+export default TablePagination;
