@@ -392,17 +392,12 @@ const Table: React.FC<TableProps & { pagination?: PaginationProps }> = (
 
   const paginationNode =
     pagination && !paginationHidden ? (
-      <div
-        className={classNames('pagination-wrapper', {
-          'pagination-wrapper-sticky': Boolean(paginationPortalTarget)
-        })}
-      >
-        <TablePagination
-          {...pagination}
-          onChange={handlePageChange}
-          onShowSizeChange={handlePageSizeChange}
-        ></TablePagination>
-      </div>
+      <TablePagination
+        {...pagination}
+        sticky={Boolean(paginationPortalTarget)}
+        onChange={handlePageChange}
+        onShowSizeChange={handlePageSizeChange}
+      />
     ) : null;
 
   return (
