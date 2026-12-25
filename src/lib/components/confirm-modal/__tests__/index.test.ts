@@ -95,6 +95,14 @@ beforeEach(() => {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn()
   }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   const getComputedStyle = window.getComputedStyle;
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) =>
     getComputedStyle(element)
@@ -280,5 +288,51 @@ describe('DeleteModal compatibility', () => {
     expect(isOpen()).toBe(false);
     expect(restoreScrollHeight).toHaveBeenCalledTimes(2);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports disabled checkbox with optional tooltip in checkConfig', () => {
+    vi.useFakeTimers();
+    try {
+      mount('delete');
+      show({
+        checkConfig: {
+          checkText: 'test.checkbox',
+          defautlChecked: false,
+          disabled: true,
+          tooltip: 'test.checkbox.tooltip'
+        }
+      });
+      const checkbox = document.querySelector<HTMLInputElement>(
+        'input[type="checkbox"]'
+      );
+      expect(checkbox?.disabled).toBe(true);
+      expect(checkbox?.checked).toBe(false);
+      expect(ref.current!.configuration.checked).toBe(false);
+      act(() => checkbox!.click());
+      expect(ref.current!.configuration.checked).toBe(false);
+      const trigger = checkbox!.closest('span[style]') as HTMLElement;
+      expect(trigger).not.toBeNull();
+      act(() => {
+        trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        vi.advanceTimersByTime(200);
+      });
+      expect(document.body.textContent).toContain('test.checkbox.tooltip');
+
+      // Next invocation without disabled/tooltip does not inherit disabled state.
+      show({
+        checkConfig: {
+          checkText: 'test.checkbox',
+          defautlChecked: false
+        }
+      });
+      const enabledCheckbox = document.querySelector<HTMLInputElement>(
+        'input[type="checkbox"]'
+      );
+      expect(enabledCheckbox?.disabled).toBe(false);
+      act(() => enabledCheckbox!.click());
+      expect(ref.current!.configuration.checked).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

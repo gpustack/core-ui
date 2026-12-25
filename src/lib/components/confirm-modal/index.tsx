@@ -5,6 +5,7 @@ import {
   ConfigProvider,
   Modal,
   Space,
+  Tooltip,
   message,
   theme,
   type ModalFuncProps
@@ -80,6 +81,8 @@ export interface ConfirmModalOptions {
   checkConfig?: {
     checkText: string;
     defautlChecked: boolean;
+    disabled?: boolean;
+    tooltip?: string;
   };
   // Footer controls can hide or restyle either action. The component owns
   // button onClick handlers and the OK button loading state.
@@ -279,18 +282,38 @@ export const createConfirmModal = (defaultOptions: ConfirmModalDefaults) =>
                 }
               }}
             >
-              <Checkbox
-                checked={configuration.checked}
-                onChange={(e) =>
-                  setConfiguration({
-                    checked: e.target.checked
-                  })
+              {(() => {
+                const checkbox = (
+                  <Checkbox
+                    checked={configuration.checked}
+                    disabled={config.checkConfig.disabled}
+                    onChange={(e) => {
+                      if (config.checkConfig?.disabled) return;
+                      setConfiguration({
+                        checked: e.target.checked
+                      });
+                    }}
+                  >
+                    <span className="check-text">
+                      {intl.formatMessage({
+                        id: config.checkConfig?.checkText
+                      })}
+                    </span>
+                  </Checkbox>
+                );
+                if (!config.checkConfig.tooltip) {
+                  return checkbox;
                 }
-              >
-                <span className="check-text">
-                  {intl.formatMessage({ id: config.checkConfig?.checkText })}
-                </span>
-              </Checkbox>
+                return (
+                  <Tooltip
+                    title={intl.formatMessage({
+                      id: config.checkConfig.tooltip
+                    })}
+                  >
+                    <span style={{ display: 'inline-flex' }}>{checkbox}</span>
+                  </Tooltip>
+                );
+              })()}
             </ConfigProvider>
           </div>
         )}
